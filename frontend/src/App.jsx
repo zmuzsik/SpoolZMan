@@ -25,7 +25,7 @@ function App() {
     { id: Date.now(), spoolId: '', weight: '', dropdownOpen: false }
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
   // Print job grouping state
   const [expandedJobs, setExpandedJobs] = useState(new Set());
 
@@ -118,9 +118,11 @@ function App() {
           setMessage('Error loading remaining filament: ' + err.message);
           console.error('Remaining fetch error:', err);
         });
-      // Fetch all usage history if we're on the history view
       if (currentView === 'history') {
         fetchAllUsageHistory();
+      }
+      if (currentView === 'remaining') {
+        spools.forEach(spool => fetchUsageHistory(spool.id));
       }
     } else {
       setSpools([]);
@@ -185,7 +187,7 @@ function App() {
 
   const handleUsage = async (e) => {
     e.preventDefault();
-    
+
     // Validate that we have at least one valid entry
     const validEntries = filamentEntries.filter(entry => entry.spoolId && entry.weight);
     if (validEntries.length === 0) {
@@ -228,14 +230,14 @@ function App() {
           }
 
           const data = await res.json();
-          
+
           if (data.success) {
             results.succeeded.push({
               name: spoolName,
               weight: finalWeight,
               baseWeight: baseWeight
             });
-            
+
             if (data.wasEmptied) {
               results.emptied.push(spoolName);
             }
@@ -255,19 +257,19 @@ function App() {
 
       // Build detailed message
       let messageLines = [];
-      
+
       if (results.succeeded.length > 0) {
         const totalWeight = results.succeeded.reduce((sum, r) => sum + parseFloat(r.weight), 0);
-        const compensationText = flowCompensation 
+        const compensationText = flowCompensation
           ? ` (includes ${flowCompensationValue}g/filament compensation)`
           : '';
         messageLines.push(`✓ Successfully recorded ${results.succeeded.length} filament(s) - Total: ${totalWeight.toFixed(1)}g${compensationText}`);
-        
+
         if (results.emptied.length > 0) {
           messageLines.push(`⚠ Spool(s) emptied: ${results.emptied.join(', ')}`);
         }
       }
-      
+
       if (results.failed.length > 0) {
         messageLines.push(`✗ Failed to record ${results.failed.length} filament(s):`);
         results.failed.forEach(f => {
@@ -336,16 +338,16 @@ function App() {
   // Group usage history by print job (same hour + note)
   const groupPrintJobs = (usageHistory) => {
     if (usageHistory.length === 0) return [];
-    
+
     const groups = {};
-    
+
     usageHistory.forEach(usage => {
       const date = new Date(usage.date);
       // Create key: year-month-day-hour + note
       const hourKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}-${date.getHours()}`;
       const note = usage.note || '';
       const groupKey = `${hourKey}|${note}`;
-      
+
       if (!groups[groupKey]) {
         groups[groupKey] = {
           jobKey: groupKey,
@@ -356,14 +358,14 @@ function App() {
           totalCost: 0
         };
       }
-      
+
       groups[groupKey].entries.push(usage);
       groups[groupKey].totalWeight += parseFloat(usage.weight) || 0;
       groups[groupKey].totalCost += parseFloat(usage.cost) || 0;
     });
-    
+
     // Convert to array and sort by date descending
-    return Object.values(groups).sort((a, b) => 
+    return Object.values(groups).sort((a, b) =>
       new Date(b.date) - new Date(a.date)
     );
   };
@@ -397,7 +399,7 @@ function App() {
             border: '1px solid #444'
           }}>
             <h2 style={{ marginTop: 0, marginBottom: '20px', fontSize: '18px', color: '#ff9800' }}>Record Print Job</h2>
-            
+
             <form onSubmit={handleUsage}>
               {/* Print Job Note */}
               <div style={{ marginBottom: '24px' }}>
@@ -425,10 +427,10 @@ function App() {
               {/* Filaments Section */}
               <div style={{ marginBottom: '20px' }}>
                 <h3 style={{ fontSize: '16px', marginBottom: '16px', color: '#fff' }}>Filaments Used</h3>
-                
+
                 {filamentEntries.map((entry, index) => {
                   const selectedSpool = entry.spoolId ? spools.find(s => s.id === parseInt(entry.spoolId)) : null;
-                  
+
                   return (
                     <div key={entry.id} style={{
                       display: 'grid',
@@ -488,7 +490,7 @@ function App() {
                             <span>Select filament...</span>
                           )}
                         </div>
-                        
+
                         {entry.dropdownOpen && (
                           <div style={{
                             position: 'absolute',
@@ -656,7 +658,7 @@ function App() {
                     Add flow compensation ({flowCompensationValue}g per filament)
                   </label>
                 </div>
-                
+
                 {/* Total Weight Display */}
                 {flowCompensation && filamentEntries.some(e => e.weight) && (
                   <p style={{
@@ -772,6 +774,7 @@ function App() {
                         <th style={{ textAlign: 'left', padding: '12px' }}>Color</th>
                         <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
                         <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
+                        <th style={{ textAlign: 'right', padding: '8px' }}>Printed (g)</th>
                         <th style={{ textAlign: 'right', padding: '8px' }}>Remaining (g)</th>
                       </tr>
                     </thead>
@@ -810,6 +813,11 @@ function App() {
                           <td style={{ padding: '8px' }}>{spool.filament?.name || 'Unknown'}</td>
                           <td style={{ padding: '8px' }}>{spool.filament?.vendor?.name || 'Unknown'}</td>
                           <td style={{ textAlign: 'right', padding: '8px' }}>
+                            {usageHistory[spool.id]
+                              ? usageHistory[spool.id].reduce((sum, u) => sum + (parseFloat(u.weight) || 0), 0).toFixed(1)
+                              : '…'}
+                          </td>
+                          <td style={{ textAlign: 'right', padding: '8px' }}>
                             {spool.remaining_weight?.toFixed(1) || 'N/A'}
                           </td>
                         </tr>
@@ -844,7 +852,7 @@ function App() {
                     {groupedJobs.map(job => {
                       const isExpanded = expandedJobs.has(job.jobKey);
                       const isMultiFilament = job.entries.length > 1;
-                      
+
                       return (
                         <React.Fragment key={job.jobKey}>
                           {/* Main job row */}
@@ -917,10 +925,10 @@ function App() {
                               {isMultiFilament ? (
                                 (() => {
                                   // Check if all filaments are the same
-                                  const allSameFilament = job.entries.every(e => 
+                                  const allSameFilament = job.entries.every(e =>
                                     e.spool?.name === job.entries[0].spool?.name
                                   );
-                                  return allSameFilament ? 
+                                  return allSameFilament ?
                                     (job.entries[0].spool?.name || 'Unknown') :
                                     <span style={{ color: '#999', fontSize: '14px' }}>
                                       {job.entries.length} filaments
@@ -934,10 +942,10 @@ function App() {
                               {isMultiFilament ? (
                                 (() => {
                                   // Check if all vendors are the same
-                                  const allSameVendor = job.entries.every(e => 
+                                  const allSameVendor = job.entries.every(e =>
                                     e.spool?.vendor === job.entries[0].spool?.vendor
                                   );
-                                  return allSameVendor ? 
+                                  return allSameVendor ?
                                     (job.entries[0].spool?.vendor || 'Unknown') :
                                     <span style={{ color: '#999', fontSize: '14px' }}>Multiple</span>;
                                 })()
@@ -948,10 +956,10 @@ function App() {
                             <td style={{ textAlign: 'right', padding: '8px', fontWeight: 'bold', color: '#ff9800' }}>
                               {job.totalWeight.toFixed(1)}
                               {isMultiFilament && (
-                                <span style={{ 
-                                  marginLeft: '8px', 
-                                  fontSize: '12px', 
-                                  color: '#4a9eff' 
+                                <span style={{
+                                  marginLeft: '8px',
+                                  fontSize: '12px',
+                                  color: '#4a9eff'
                                 }}>
                                   {isExpanded ? '▼' : '▶'}
                                 </span>
@@ -964,7 +972,7 @@ function App() {
                               {job.note || '-'}
                             </td>
                           </tr>
-                          
+
                           {/* Expanded detail rows */}
                           {isExpanded && job.entries.map((entry, idx) => (
                             <tr
