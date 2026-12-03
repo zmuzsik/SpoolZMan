@@ -28,3 +28,4 @@ dist-ssr
 /backend/package-lock.json
 *.db
 /backend/usage.db
+/backend/pm2.txt

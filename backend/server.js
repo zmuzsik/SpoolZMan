@@ -305,6 +305,7 @@ app.get('/api/usage', async (req, res) => {
               id: row.spool_id,
               name: spool?.filament?.name || 'Unknown',
               vendor: spool?.filament?.vendor?.name || 'Unknown',
+              material: spool?.filament?.material || 'Unknown',
               color_hex: spool?.filament?.color_hex,
               multi_color_hexes: spool?.filament?.multi_color_hexes,
               multi_color_direction: spool?.filament?.multi_color_direction,
@@ -328,6 +329,7 @@ app.get('/api/usage', async (req, res) => {
             id: row.spool_id,
             name: 'Unknown',
             vendor: 'Unknown',
+            material: 'Unknown',
             color_hex: null,
             multi_color_hexes: null,
             multi_color_direction: null

@@ -484,6 +484,7 @@ function App() {
                               ) : null}
                               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {selectedSpool.filament?.name || selectedSpool.id}
+                                {selectedSpool.filament?.material ? ` (${selectedSpool.filament.material})` : ''}
                               </span>
                             </>
                           ) : (
@@ -542,7 +543,10 @@ function App() {
                                     flexShrink: 0
                                   }} />
                                 ) : null}
-                                <span>{spool.filament?.name || spool.id}</span>
+                                <span>
+                                  {spool.filament?.name || spool.id}
+                                  {spool.filament?.material ? ` (${spool.filament.material})` : ''}
+                                </span>
                               </div>
                             ))}
                           </div>
@@ -773,6 +777,7 @@ function App() {
                       <tr style={{ backgroundColor: '#2d2d2d' }}>
                         <th style={{ textAlign: 'left', padding: '12px' }}>Color</th>
                         <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
+                        <th style={{ textAlign: 'left', padding: '8px' }}>Material</th>
                         <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
                         <th style={{ textAlign: 'right', padding: '8px' }}>Printed (g)</th>
                         <th style={{ textAlign: 'right', padding: '8px' }}>Remaining (g)</th>
@@ -811,6 +816,7 @@ function App() {
                             ) : null}
                           </td>
                           <td style={{ padding: '8px' }}>{spool.filament?.name || 'Unknown'}</td>
+                          <td style={{ padding: '8px' }}>{spool.filament?.material || 'Unknown'}</td>
                           <td style={{ padding: '8px' }}>{spool.filament?.vendor?.name || 'Unknown'}</td>
                           <td style={{ textAlign: 'right', padding: '8px' }}>
                             {usageHistory[spool.id]
@@ -842,6 +848,7 @@ function App() {
                       <th style={{ textAlign: 'left', padding: '12px' }}>Date</th>
                       <th style={{ textAlign: 'left', padding: '8px' }}>Color</th>
                       <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
+                      <th style={{ textAlign: 'left', padding: '8px' }}>Material</th>
                       <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
                       <th style={{ textAlign: 'right', padding: '8px' }}>Weight (g)</th>
                       <th style={{ textAlign: 'right', padding: '8px' }}>Cost</th>
@@ -939,6 +946,14 @@ function App() {
                               )}
                             </td>
                             <td style={{ padding: '8px' }}>
+                              {(() => {
+                                const materials = [...new Set(job.entries.map(entry => entry.spool?.material || 'Unknown'))];
+                                return materials.length === 1
+                                  ? materials[0]
+                                  : <span style={{ color: '#999', fontSize: '14px' }}>{materials.join(' + ')}</span>;
+                              })()}
+                            </td>
+                            <td style={{ padding: '8px' }}>
                               {isMultiFilament ? (
                                 (() => {
                                   // Check if all vendors are the same
@@ -1008,6 +1023,9 @@ function App() {
                               </td>
                               <td style={{ padding: '8px', fontSize: '13px' }}>
                                 {entry.spool?.name || 'Unknown'}
+                              </td>
+                              <td style={{ padding: '8px', fontSize: '13px' }}>
+                                {entry.spool?.material || 'Unknown'}
                               </td>
                               <td style={{ padding: '8px', fontSize: '13px' }}>
                                 {entry.spool?.vendor || 'Unknown'}
@@ -1084,6 +1102,7 @@ function App() {
                   </div>
                   <div style={{ fontSize: '14px', color: '#999' }}>
                     {selectedSpoolForUsage.filament?.vendor?.name || 'Unknown Vendor'}
+                    {selectedSpoolForUsage.filament?.material ? ` · ${selectedSpoolForUsage.filament.material}` : ''}
                   </div>
                   <div style={{ fontSize: '14px', color: '#999' }}>
                     Remaining: {selectedSpoolForUsage.remaining_weight?.toFixed(1) || 'N/A'}g
