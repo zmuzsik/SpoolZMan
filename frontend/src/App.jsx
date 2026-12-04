@@ -17,13 +17,13 @@ function App() {
   const [infoError, setInfoError] = useState(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [flowCompensation, setFlowCompensation] = useState(false); // checkbox state
-  const [flowCompensationValue, setFlowCompensationValue] = useState(1.5); // default 1.5g
+  const [flowCompensationValue, setFlowCompensationValue] = useState(1.5); // default compensation (g) pre-filled when a row's checkbox is ticked
+
+  // first=true: compensation ticked and pre-filled with the default (first filament of a print)
+  const newEntry = (first = false) => ({ id: Date.now() + Math.random(), spoolId: '', weight: '', dropdownOpen: false, compensate: first, compensation: first ? String(flowCompensationValue) : '' });
 
   // Multi-filament entry state
-  const [filamentEntries, setFilamentEntries] = useState([
-    { id: Date.now(), spoolId: '', weight: '', dropdownOpen: false }
-  ]);
+  const [filamentEntries, setFilamentEntries] = useState([newEntry(true)]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Print job grouping state
@@ -88,6 +88,7 @@ function App() {
         }
         if (data.flowCompensationValue !== undefined) {
           setFlowCompensationValue(data.flowCompensationValue);
+          setFilamentEntries(prev => prev.map((e, i) => i === 0 && e.compensate ? { ...e, compensation: String(data.flowCompensationValue) } : e));
         }
       })
       .catch(err => {
@@ -158,7 +159,7 @@ function App() {
 
   // Helper functions for multi-filament entry
   const addFilamentEntry = () => {
-    setFilamentEntries([...filamentEntries, { id: Date.now(), spoolId: '', weight: '', dropdownOpen: false }]);
+    setFilamentEntries([...filamentEntries, newEntry()]);
   };
 
   const removeFilamentEntry = (id) => {
@@ -172,6 +173,17 @@ function App() {
       entry.id === id ? { ...entry, [field]: value } : entry
     ));
   };
+
+  const toggleCompensation = (id, checked) => {
+    setFilamentEntries(filamentEntries.map(entry =>
+      entry.id === id
+        ? { ...entry, compensate: checked, compensation: checked ? String(flowCompensationValue) : '' }
+        : entry
+    ));
+  };
+
+  const entryCompensation = (entry) =>
+    entry.compensate ? (parseFloat(entry.compensation) || 0) : 0;
 
   const toggleDropdown = (id) => {
     setFilamentEntries(filamentEntries.map(entry =>
@@ -206,9 +218,8 @@ function App() {
       // Submit each filament entry sequentially
       for (const entry of validEntries) {
         const baseWeight = parseFloat(entry.weight);
-        const finalWeight = parseFloat(
-          flowCompensation ? baseWeight + flowCompensationValue : baseWeight
-        ).toFixed(1);
+        const compensation = entryCompensation(entry);
+        const finalWeight = (baseWeight + compensation).toFixed(1);
 
         const spool = spools.find(s => s.id === parseInt(entry.spoolId));
         const spoolName = spool?.filament?.name || `Spool ${entry.spoolId}`;
@@ -235,7 +246,8 @@ function App() {
             results.succeeded.push({
               name: spoolName,
               weight: finalWeight,
-              baseWeight: baseWeight
+              baseWeight: baseWeight,
+              compensation: compensation
             });
 
             if (data.wasEmptied) {
@@ -260,8 +272,9 @@ function App() {
 
       if (results.succeeded.length > 0) {
         const totalWeight = results.succeeded.reduce((sum, r) => sum + parseFloat(r.weight), 0);
-        const compensationText = flowCompensation
-          ? ` (includes ${flowCompensationValue}g/filament compensation)`
+        const totalCompensation = results.succeeded.reduce((sum, r) => sum + r.compensation, 0);
+        const compensationText = totalCompensation > 0
+          ? ` (includes ${totalCompensation.toFixed(1)}g compensation)`
           : '';
         messageLines.push(`✓ Successfully recorded ${results.succeeded.length} filament(s) - Total: ${totalWeight.toFixed(1)}g${compensationText}`);
 
@@ -282,7 +295,7 @@ function App() {
       // Reset form if all succeeded
       if (results.failed.length === 0) {
         setNote('');
-        setFilamentEntries([{ id: Date.now(), spoolId: '', weight: '', dropdownOpen: false }]);
+        setFilamentEntries([newEntry(true)]);
         setRefreshTrigger(prev => prev + 1);
         if (selectedSpoolForUsage) {
           fetchUsageHistory(selectedSpoolForUsage.id);
@@ -434,7 +447,8 @@ function App() {
                   return (
                     <div key={entry.id} style={{
                       display: 'grid',
-                      gridTemplateColumns: '1fr 140px 40px',
+                      gridTemplateColumns: '1fr 120px auto 100px 40px',
+                      alignItems: 'center',
                       gap: '12px',
                       marginBottom: '12px',
                       padding: '12px',
@@ -585,6 +599,43 @@ function App() {
                         }}>g</span>
                       </div>
 
+                      {/* Per-filament compensation */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+                        <input
+                          type="checkbox"
+                          id={`comp-${entry.id}`}
+                          checked={entry.compensate}
+                          onChange={e => toggleCompensation(entry.id, e.target.checked)}
+                          style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#ff9800' }}
+                        />
+                        <label htmlFor={`comp-${entry.id}`} style={{ margin: 0, cursor: 'pointer', fontSize: '13px', color: '#b0b0b0' }}>
+                          Flow comp
+                        </label>
+                      </div>
+                      <div style={{ position: 'relative' }}>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.1"
+                            placeholder="0.0"
+                            disabled={!entry.compensate}
+                            value={entry.compensation}
+                            onChange={e => updateFilamentEntry(entry.id, 'compensation', e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '10px 26px 10px 10px',
+                              backgroundColor: '#1e1e1e',
+                              border: '1px solid #444',
+                              borderRadius: '6px',
+                              color: entry.compensate ? '#e0e0e0' : '#555',
+                              fontSize: '14px',
+                              textAlign: 'right',
+                              boxSizing: 'border-box'
+                            }}
+                          />
+                          <span style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', color: '#666', pointerEvents: 'none', fontSize: '13px' }}>g</span>
+                      </div>
+
                       {/* Remove Button */}
                       <button
                         type="button"
@@ -632,39 +683,8 @@ function App() {
                   + Add Another Filament
                 </button>
 
-                {/* Flow Compensation */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '12px',
-                  backgroundColor: '#2a2a2a',
-                  borderRadius: '6px'
-                }}>
-                  <input
-                    type="checkbox"
-                    id="flowComp"
-                    checked={flowCompensation}
-                    onChange={e => setFlowCompensation(e.target.checked)}
-                    style={{
-                      width: '18px',
-                      height: '18px',
-                      cursor: 'pointer',
-                      accentColor: '#ff9800'
-                    }}
-                  />
-                  <label htmlFor="flowComp" style={{
-                    margin: 0,
-                    cursor: 'pointer',
-                    fontSize: '13px',
-                    color: '#b0b0b0'
-                  }}>
-                    Add flow compensation ({flowCompensationValue}g per filament)
-                  </label>
-                </div>
-
                 {/* Total Weight Display */}
-                {flowCompensation && filamentEntries.some(e => e.weight) && (
+                {filamentEntries.some(e => e.weight && e.compensate) && (
                   <p style={{
                     fontSize: '12px',
                     color: '#888',
@@ -675,7 +695,7 @@ function App() {
                     Total with compensation: {
                       filamentEntries
                         .filter(e => e.weight)
-                        .reduce((sum, e) => sum + parseFloat(e.weight) + flowCompensationValue, 0)
+                        .reduce((sum, e) => sum + parseFloat(e.weight) + entryCompensation(e), 0)
                         .toFixed(1)
                     }g
                   </p>
@@ -1283,7 +1303,7 @@ function App() {
                 </label>
 
                 <label style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ marginBottom: '4px' }}>Flow Compensation (grams):</span>
+                  <span style={{ marginBottom: '4px' }}>Default flow compensation (grams):</span>
                   <input
                     type="number"
                     min="0"
@@ -1302,7 +1322,7 @@ function App() {
                     }}
                   />
                   <small style={{ color: '#999', fontSize: '12px', marginTop: '4px' }}>
-                    Fixed amount in grams added to actual usage to compensate for flow variations
+                    Pre-filled in a filament's compensation box when its checkbox is ticked. Editable per filament.
                   </small>
                 </label>
 
