@@ -1,13 +1,18 @@
 <!-- Use this file to provide workspace-specific custom instructions to Copilot. For more details, visit https://code.visualstudio.com/docs/copilot/copilot-customization#_use-a-githubcopilotinstructionsmd-file -->
 
-This project is a React frontend with a Node.js Express backend and SQLite database. The backend connects to a configurable Spoolman API instance and updates spool usage. The frontend should allow users to select a spool, enter grams used, and view remaining filament. No authentication is required.
+This project is a React frontend with a Node.js Express backend and SQLite database. Filaments, spools, settings, and usage history are managed locally; the app does not connect to or synchronize with a Spoolman server. The frontend supports inventory management and recording print usage across one or more spools. No authentication is required.
 
 **Backend instructions:**
 - Always return a valid JSON response for every API endpoint, including error cases.
-- For `/api/config` POST, always respond with `{ success: true, spoolmanUrl }` or `{ success: false, error }`.
-- Add robust error handling to all endpoints.
+- `/api/config` POST accepts `flowCompensationValue` and `spoolmandbUrl`. On success, return `{ success: true, flowCompensationValue, spoolmandbUrl, spoolmandbDefaultUrl }`; errors should return a JSON error response.
+- Store application data in the local SQLite database. Keep spool remaining weight consistent with initial weight and recorded usage; weighing a spool corrects its remaining weight without creating a usage record.
+- SpoolmanDB is an optional filament catalog source, not a spool-management API. Preserve catalog caching and fallback behavior when changing its integration.
+- Add robust error handling to all endpoints and preserve existing validation and deletion safeguards.
 
-Respect Spoolman's API documentation found in https://donkie.github.io/Spoolman/
+**Frontend instructions:**
+- Keep the Usage, Spools, Filaments, and Settings workflows consistent with the existing UI.
+- Usage entries may include an optional note and per-filament flow compensation. The configured default compensation is pre-filled for the first filament entry and can be changed per entry.
+- Filament definitions may be reused by multiple spools and include single- or multicolor information.
 
 **Communication instructions:**
 - Refer to yourself as Copilot.
