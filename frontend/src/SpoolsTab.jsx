@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ColorSwatch from './ColorSwatch.jsx';
-import { api, card, input, label, btn, btnGhost, btnDanger, th, td, table } from './ui.js';
+import { api, card, input, label, btn, btnGhost, btnAction, btnActionDanger, th, td, table } from './ui.js';
 
 const EMPTY = { filament_id: '', price: '', initial_weight: '', used_weight: '0', comment: '' };
 
@@ -57,9 +57,9 @@ export default function SpoolsTab() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
         <h2>Spools</h2>
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
           <label style={{ ...label, flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
             <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} style={{ width: 'auto', margin: 0 }} />
             Show archived
@@ -100,37 +100,39 @@ export default function SpoolsTab() {
         </form>
       )}
 
+      <div className="table-scroll">
       <table style={table}>
         <thead>
           <tr style={{ backgroundColor: '#2d2d2d' }}>
-            <th style={th}>#</th><th style={th}>Color</th><th style={th}>Filament</th><th style={th}>Material</th><th style={th}>Vendor</th>
+            <th className="hide-sm" style={th}>#</th><th style={th}>Color</th><th style={th}>Filament</th><th style={th}>Material</th><th className="hide-sm" style={th}>Vendor</th>
             <th style={{ ...th, textAlign: 'right' }}>Price</th><th style={{ ...th, textAlign: 'right' }}>Used (g)</th>
-            <th style={{ ...th, textAlign: 'right' }}>Remaining (g)</th><th style={th}>Comment</th><th style={th}></th>
+            <th style={{ ...th, textAlign: 'right' }}>Remaining (g)</th><th className="hide-sm" style={th}>Comment</th><th style={th}></th>
           </tr>
         </thead>
         <tbody>
           {spools.map(s => (
             <tr key={s.id} style={{ borderTop: '1px solid #444', opacity: s.archived ? 0.55 : 1 }}>
-              <td style={td}>{s.id}</td>
+              <td className="hide-sm" style={td}>{s.id}</td>
               <td style={td}><ColorSwatch filament={s.filament} /></td>
               <td style={td}>{s.filament.name}{s.archived && <span style={{ color: '#999' }}> (archived)</span>}</td>
               <td style={td}>{s.filament.material || ''}</td>
-              <td style={td}>{s.filament.vendor.name || ''}</td>
+              <td className="hide-sm" style={td}>{s.filament.vendor.name || ''}</td>
               <td style={{ ...td, textAlign: 'right' }}>{s.price != null ? s.price.toFixed(2) : ''}{s.own_price != null && <span title="Spool-specific price" style={{ color: '#ff9800' }}> *</span>}</td>
               <td style={{ ...td, textAlign: 'right' }}>{s.used_weight.toFixed(1)}</td>
               <td style={{ ...td, textAlign: 'right' }}>{s.remaining_weight != null ? s.remaining_weight.toFixed(1) : 'N/A'}</td>
-              <td style={{ ...td, maxWidth: '260px', ...(!s.comment && { color: '#999', fontStyle: 'italic' }) }}>{s.comment || s.filament.comment || ''}</td>
-              <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                <button style={btnGhost} onClick={() => startEdit(s)}>Edit</button>{' '}
-                <button style={btnGhost} onClick={() => correct(s)}>Weigh</button>{' '}
-                <button style={btnGhost} onClick={() => setArchived(s, !s.archived)}>{s.archived ? 'Unarchive' : 'Archive'}</button>{' '}
-                <button style={btnDanger} onClick={() => remove(s)}>Delete</button>
+              <td className="hide-sm" style={{ ...td, maxWidth: '260px', ...(!s.comment && { color: '#999', fontStyle: 'italic' }) }}>{s.comment || s.filament.comment || ''}</td>
+              <td className="actions" style={{ ...td, textAlign: 'right' }}>
+                <button style={btnAction} onClick={() => startEdit(s)}>Edit</button>{' '}
+                <button style={btnAction} onClick={() => correct(s)}>Weigh</button>{' '}
+                <button style={btnAction} onClick={() => setArchived(s, !s.archived)}>{s.archived ? 'Unarchive' : 'Archive'}</button>{' '}
+                <button style={btnActionDanger} onClick={() => remove(s)}>Delete</button>
               </td>
             </tr>
           ))}
           {spools.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: '#999' }} colSpan={10}>No spools</td></tr>}
         </tbody>
       </table>
+      </div>
       <small style={{ color: '#999', display: 'block', marginTop: '8px' }}>* spool-specific price. Delete only works for spools without usage records, archive the rest. Grey italic comment = inherited from the filament.</small>
     </div>
   );

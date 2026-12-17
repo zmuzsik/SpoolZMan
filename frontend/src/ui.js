@@ -5,9 +5,11 @@ export const label = { display: 'flex', flexDirection: 'column', gap: '4px', fon
 export const btn = { backgroundColor: '#ff9800', border: 'none', color: '#000', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' };
 export const btnGhost = { backgroundColor: '#2d2d2d', border: '1px solid #444', color: '#fff', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer' };
 export const btnDanger = { ...btnGhost, borderColor: '#a33', color: '#f66' };
+export const btnAction = { ...btnGhost, padding: '5px 8px', borderRadius: '4px', fontSize: '12px', lineHeight: '1.2' };
+export const btnActionDanger = { ...btnAction, borderColor: '#a33', color: '#f66' };
 export const th = { textAlign: 'left', padding: '10px' };
 export const td = { padding: '8px' };
-export const table = { width: '100%', borderCollapse: 'collapse', backgroundColor: '#1e1e1e', borderRadius: '8px', overflow: 'hidden' };
+export const table = { width: '100%', minWidth: '640px', borderCollapse: 'collapse', backgroundColor: '#1e1e1e' };
 
 // Parse a JSON response, throwing the server's error message on failure.
 export async function api(url, options) {

@@ -259,15 +259,15 @@ function UsageTab() {
     color: disabled ? '#555' : '#4a9eff',
     border: `1px solid ${disabled ? '#444' : '#4a9eff'}`,
     borderRadius: '6px',
-    padding: '8px 14px',
+    padding: '6px 10px',
     cursor: disabled ? 'not-allowed' : 'pointer',
-    fontSize: '14px'
+    fontSize: '12px'
   });
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', gap: '0', width: '100%' }}>
       {/* Main Content Area - Now takes more space */}
-      <div style={{ flex: 1, padding: '20px', minWidth: '1500px' }}>
+      <div className="usage-main" style={{ flex: 1, minWidth: 0 }}>
         <div className="container" style={{ width: '100%', padding: '0' }}>
           <div style={{
             marginBottom: '24px',
@@ -310,9 +310,8 @@ function UsageTab() {
                   const selectedSpool = entry.spoolId ? spools.find(s => s.id === parseInt(entry.spoolId)) : null;
 
                   return (
-                    <div key={entry.id} style={{
+                    <div key={entry.id} className="usage-row" style={{
                       display: 'grid',
-                      gridTemplateColumns: '1fr 120px auto 100px 40px',
                       alignItems: 'center',
                       gap: '12px',
                       marginBottom: '12px',
@@ -322,7 +321,7 @@ function UsageTab() {
                       border: '1px solid #3a3a3a'
                     }}>
                       {/* Custom Spool Dropdown */}
-                      <div style={{ position: 'relative' }}>
+                      <div className="ur-spool" style={{ position: 'relative' }}>
                         <div
                           onClick={() => toggleDropdown(entry.id)}
                           style={{
@@ -433,7 +432,7 @@ function UsageTab() {
                       </div>
 
                       {/* Weight Input */}
-                      <div style={{ position: 'relative' }}>
+                      <div className="ur-weight" style={{ position: 'relative' }}>
                         <input
                           type="number"
                           min="0"
@@ -465,7 +464,7 @@ function UsageTab() {
                       </div>
 
                       {/* Per-filament compensation */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+                      <div className="ur-check" style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                         <input
                           type="checkbox"
                           id={`comp-${entry.id}`}
@@ -477,7 +476,7 @@ function UsageTab() {
                           Flow comp
                         </label>
                       </div>
-                      <div style={{ position: 'relative' }}>
+                      <div className="ur-comp" style={{ position: 'relative' }}>
                           <input
                             type="number"
                             min="0"
@@ -504,6 +503,7 @@ function UsageTab() {
                       {/* Remove Button */}
                       <button
                         type="button"
+                        className="ur-remove"
                         onClick={() => removeFilamentEntry(entry.id)}
                         disabled={filamentEntries.length === 1}
                         title="Remove"
@@ -512,8 +512,8 @@ function UsageTab() {
                           color: filamentEntries.length === 1 ? '#444' : '#ff6b6b',
                           border: '1px solid #444',
                           borderRadius: '6px',
-                          width: '40px',
-                          height: '40px',
+                          width: '36px',
+                          height: '36px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -606,7 +606,7 @@ function UsageTab() {
 
           <div style={{ display: 'flex', gap: '20px' }}>
             <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <h2>Print History</h2>
                 <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', fontSize: '14px', color: '#b0b0b0' }}>
                   Jobs per page
@@ -619,23 +619,23 @@ function UsageTab() {
                   </select>
                 </label>
               </div>
+              <div className="table-scroll">
               <table style={{
                 width: '100%',
+                minWidth: '640px',
                 borderCollapse: 'collapse',
-                backgroundColor: '#1e1e1e',
-                borderRadius: '8px',
-                overflow: 'hidden'
+                backgroundColor: '#1e1e1e'
               }}>
                 <thead>
                   <tr style={{ backgroundColor: '#2d2d2d' }}>
-                    <th style={{ textAlign: 'left', padding: '12px' }}>Date</th>
+                    <th style={{ textAlign: 'left', padding: '12px', whiteSpace: 'nowrap' }}>Date</th>
                     <th style={{ textAlign: 'left', padding: '8px' }}>Color</th>
                     <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
-                    <th style={{ textAlign: 'left', padding: '8px' }}>Material</th>
-                    <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
+                    <th className="hide-sm" style={{ textAlign: 'left', padding: '8px' }}>Material</th>
+                    <th className="hide-sm" style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
                     <th style={{ textAlign: 'right', padding: '8px' }}>Weight (g)</th>
                     <th style={{ textAlign: 'right', padding: '8px' }}>Cost</th>
-                    <th style={{ textAlign: 'left', padding: '8px' }}>Note</th>
+                    <th style={{ textAlign: 'left', padding: '8px', minWidth: '160px' }}>Note</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -654,7 +654,7 @@ function UsageTab() {
                           }}
                           onClick={() => isMultiFilament && toggleJobExpansion(job.jobKey)}
                         >
-                          <td style={{ padding: '8px', fontSize: '14px' }}>
+                          <td style={{ padding: '8px', fontSize: '14px', whiteSpace: 'nowrap' }}>
                             {new Date(job.date).toLocaleDateString("en-SG")}
                           </td>
                           <td style={{ padding: '8px' }}>
@@ -728,7 +728,7 @@ function UsageTab() {
                               job.entries[0].spool?.name || 'Unknown'
                             )}
                           </td>
-                          <td style={{ padding: '8px' }}>
+                          <td className="hide-sm" style={{ padding: '8px' }}>
                             {(() => {
                               const materials = [...new Set(job.entries.map(entry => entry.spool?.material || 'Unknown'))];
                               return materials.length === 1
@@ -736,7 +736,7 @@ function UsageTab() {
                                 : <span style={{ color: '#999', fontSize: '14px' }}>{materials.join(' + ')}</span>;
                             })()}
                           </td>
-                          <td style={{ padding: '8px' }}>
+                          <td className="hide-sm" style={{ padding: '8px' }}>
                             {isMultiFilament ? (
                               (() => {
                                 // Check if all vendors are the same
@@ -807,10 +807,10 @@ function UsageTab() {
                             <td style={{ padding: '8px', fontSize: '13px' }}>
                               {entry.spool?.name || 'Unknown'}
                             </td>
-                            <td style={{ padding: '8px', fontSize: '13px' }}>
+                            <td className="hide-sm" style={{ padding: '8px', fontSize: '13px' }}>
                               {entry.spool?.material || 'Unknown'}
                             </td>
-                            <td style={{ padding: '8px', fontSize: '13px' }}>
+                            <td className="hide-sm" style={{ padding: '8px', fontSize: '13px' }}>
                               {entry.spool?.vendor || 'Unknown'}
                             </td>
                             <td style={{ textAlign: 'right', padding: '8px', fontSize: '13px', color: '#ff9800' }}>
@@ -827,13 +827,14 @@ function UsageTab() {
                   })}
                 </tbody>
               </table>
+              </div>
               {totalJobs === 0 && (
                 <div style={{ textAlign: 'center', color: '#999', padding: '40px' }}>
                   No print history found
                 </div>
               )}
               {totalJobs > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', padding: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: '12px', padding: '16px' }}>
                   <button disabled={page <= 1} onClick={() => setPage(1)} style={pagerBtn(page <= 1)}>«</button>
                   <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} style={pagerBtn(page <= 1)}>Prev</button>
                   <span style={{ fontSize: '13px', color: '#999' }}>

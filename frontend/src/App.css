@@ -1,14 +1,8 @@
 #root {
+  width: 100%;
   padding: 0;
   margin: 0;
   text-align: left;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
 }
 
 body {
@@ -114,14 +108,6 @@ tr:nth-child(odd) {
   background: #232323;
 }
 
-.read-the-docs {
-  color: #888;
-}
-
-.card {
-  padding: 2em;
-}
-
 .modal-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -186,15 +172,38 @@ tr:nth-child(odd) {
   background: #555;
 }
 
+/* Layout */
+.app-content { padding: 20px; }
+.usage-main { padding: 20px; }
+
+/* Tables scroll sideways inside their own box instead of stretching the page */
+.table-scroll {
+  overflow-x: auto;
+  border-radius: 8px;
+  margin-top: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+.table-scroll > table { margin-top: 0; }
+.actions { white-space: nowrap; }
+
+/* Usage entry row: spool | weight | flow comp checkbox | comp amount | remove */
+.usage-row {
+  grid-template-columns: minmax(0, 1fr) 120px auto 100px 40px;
+}
+
 /* Responsive design */
-@media (max-width: 768px) {
-  .container {
-    flex-direction: column;
+@media (max-width: 700px) {
+  .app-content { padding: 12px; }
+  .usage-main { padding: 12px; }
+  .hide-sm { display: none; }
+  .actions { white-space: normal; }
+
+  .usage-row {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 90px) 40px;
   }
-  
-  .settings-panel {
-    width: 100% !important;
-    border-left: none !important;
-    border-top: 1px solid #444;
-  }
+  .usage-row .ur-spool  { grid-column: 1 / 4; grid-row: 1; }
+  .usage-row .ur-remove { grid-column: 4; grid-row: 1; }
+  .usage-row .ur-weight { grid-column: 1; grid-row: 2; }
+  .usage-row .ur-check  { grid-column: 2; grid-row: 2; }
+  .usage-row .ur-comp   { grid-column: 3; grid-row: 2; }
 }

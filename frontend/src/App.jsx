@@ -19,9 +19,9 @@ function App() {
 
   return (
     <div style={{ width: '100%', minHeight: '100vh' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '24px', padding: '12px 20px', backgroundColor: '#1a1a1a', borderBottom: '1px solid #444' }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 24px', padding: '12px 20px', backgroundColor: '#1a1a1a', borderBottom: '1px solid #444' }}>
         <h1 style={{ fontSize: '20px', margin: 0, color: '#ff9800' }}>SpoolZMan</h1>
-        <div style={{ display: 'flex', gap: '4px' }}>
+        <div style={{ display: 'flex', gap: '4px', overflowX: 'auto', maxWidth: '100%' }}>
           {TABS.map(([id, text]) => (
             <button
               key={id}
@@ -29,7 +29,7 @@ function App() {
               style={{
                 backgroundColor: tab === id ? '#ff9800' : 'transparent',
                 color: tab === id ? '#000' : '#fff',
-                border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold'
+                border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', whiteSpace: 'nowrap', flex: '0 0 auto'
               }}
             >
               {text}
@@ -37,7 +37,7 @@ function App() {
           ))}
         </div>
       </div>
-      <div style={{ padding: '20px' }}>
+      <div className="app-content">
         <Active />
       </div>
     </div>

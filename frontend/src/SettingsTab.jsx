@@ -58,8 +58,8 @@ export default function SettingsTab() {
 
         <label style={{ ...label, marginTop: '20px' }}>
           <span>SpoolmanDB catalog URL</span>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <input type="url" value={dbUrl} onChange={e => setDbUrl(e.target.value)} style={input} />
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <input type="url" value={dbUrl} onChange={e => setDbUrl(e.target.value)} style={{ ...input, flex: '1 1 200px', width: 'auto' }} />
             <button type="button" style={btnGhost} onClick={() => setDbUrl(defaultUrl)} disabled={dbUrl === defaultUrl}>Default</button>
           </div>
           <small style={{ color: '#999' }}>JSON file used by "Import from SpoolmanDB" on the Filaments tab. Changing it downloads the catalog again on the next search.</small>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ColorSwatch from './ColorSwatch.jsx';
-import { api, card, input, label, btn, btnGhost, btnDanger, th, td, table } from './ui.js';
+import { api, card, input, label, btn, btnGhost, btnAction, btnActionDanger, th, td, table } from './ui.js';
 
 const EMPTY = {
   name: '', vendor: '', material: '', weight: '', price: '', density: '1.24', diameter: '1.75',
@@ -91,10 +91,10 @@ export default function FilamentsTab() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
         <h2>Filaments</h2>
         {!form && (
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button style={btnGhost} onClick={() => setImportOpen(o => !o)}>{importOpen ? 'Close import' : 'Import from SpoolmanDB'}</button>
             <button style={btn} onClick={() => { setEditId(null); setForm({ ...EMPTY }); }}>Add filament</button>
           </div>
@@ -105,10 +105,10 @@ export default function FilamentsTab() {
       {importOpen && !form && (
         <div style={card}>
           <h3 style={{ marginTop: 0 }}>Import from SpoolmanDB</h3>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
             <input
               autoFocus
-              style={input}
+              style={{ ...input, flex: '1 1 200px', width: 'auto' }}
               placeholder="Search vendor, name or material, e.g. bambu matte"
               value={importQ}
               onChange={e => setImportQ(e.target.value)}
@@ -131,26 +131,26 @@ export default function FilamentsTab() {
                 {' · '}catalog {importRes.catalog_size} filaments, downloaded {new Date(importRes.fetched_at).toLocaleString()}
                 {importRes.stale && <span style={{ color: '#ff9999' }}> · download failed, showing cached copy ({importRes.error})</span>}
               </div>
-              <div style={{ maxHeight: 'calc(100vh - 420px)', minHeight: '200px', overflowY: 'auto' }}>
+              <div className="table-scroll" style={{ maxHeight: 'calc(100vh - 420px)', minHeight: '200px', overflowY: 'auto' }}>
                 <table style={table}>
                   <thead>
                     <tr style={{ backgroundColor: '#2d2d2d' }}>
-                      <th style={th}>Color</th><th style={th}>Vendor</th><th style={th}>Name</th><th style={th}>Material</th>
-                      <th style={{ ...th, textAlign: 'right' }}>Ø (mm)</th><th style={{ ...th, textAlign: 'right' }}>Weight (g)</th><th style={th}></th>
+                      <th style={th}>Color</th><th className="hide-sm" style={th}>Vendor</th><th style={th}>Name</th><th style={th}>Material</th>
+                      <th className="hide-sm" style={{ ...th, textAlign: 'right' }}>Ø (mm)</th><th style={{ ...th, textAlign: 'right' }}>Weight (g)</th><th style={th}></th>
                     </tr>
                   </thead>
                   <tbody>
                     {importRes.results.map((r, i) => (
                       <tr key={`${r.external_id}-${i}`} style={{ borderTop: '1px solid #444' }}>
                         <td style={td}><ColorSwatch filament={r} /></td>
-                        <td style={td}>{r.vendor || ''}</td>
+                        <td className="hide-sm" style={td}>{r.vendor || ''}</td>
                         <td style={td}>{r.name}</td>
                         <td style={td}>{r.material || ''}</td>
-                        <td style={{ ...td, textAlign: 'right' }}>{r.diameter ?? ''}</td>
+                        <td className="hide-sm" style={{ ...td, textAlign: 'right' }}>{r.diameter ?? ''}</td>
                         <td style={{ ...td, textAlign: 'right' }}>{r.weight ?? ''}</td>
-                        <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td className="actions" style={{ ...td, textAlign: 'right' }}>
                           {r.imported && <span style={{ color: '#999', marginRight: '8px', fontSize: '12px' }}>already added</span>}
-                          <button style={btnGhost} onClick={() => useImported(r)}>{r.imported ? 'Add again' : 'Use'}</button>
+                          <button style={btnAction} onClick={() => useImported(r)}>{r.imported ? 'Add again' : 'Use'}</button>
                         </td>
                       </tr>
                     ))}
@@ -179,7 +179,7 @@ export default function FilamentsTab() {
           </div>
 
           <div style={{ marginTop: '16px' }}>
-            <div style={{ display: 'flex', gap: '16px', alignItems: 'center', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' }}>
               <span style={{ color: '#b0b0b0', fontSize: '14px' }}>Color</span>
               {[['single', 'Single'], ['multi', 'Multicolor'], ['none', 'None']].map(([v, text]) => (
                 <label key={v} style={{ ...label, flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
@@ -199,7 +199,7 @@ export default function FilamentsTab() {
                   </span>
                 ))}
                 <button type="button" style={btnGhost} onClick={() => set('multi', [...form.multi, '#ffffff'])}>+ color</button>
-                <select value={form.multi_color_direction} onChange={e => set('multi_color_direction', e.target.value)} style={{ ...input, width: 'auto' }}>
+                <select value={form.multi_color_direction} onChange={e => set('multi_color_direction', e.target.value)} style={{ ...input, width: 'auto', maxWidth: '100%' }}>
                   <option value="coaxial">Coaxial (stripes along the strand)</option>
                   <option value="longitudinal">Longitudinal (color changes along the length)</option>
                 </select>
@@ -215,11 +215,12 @@ export default function FilamentsTab() {
         </form>
       )}
 
+      <div className="table-scroll">
       <table style={table}>
         <thead>
           <tr style={{ backgroundColor: '#2d2d2d' }}>
-            <th style={th}>Color</th><th style={th}>Name</th><th style={th}>Vendor</th><th style={th}>Material</th>
-            <th style={{ ...th, textAlign: 'right' }}>Weight (g)</th><th style={{ ...th, textAlign: 'right' }}>Price</th><th style={th}>Comment</th><th style={th}></th>
+            <th style={th}>Color</th><th style={th}>Name</th><th className="hide-sm" style={th}>Vendor</th><th style={th}>Material</th>
+            <th style={{ ...th, textAlign: 'right' }}>Weight (g)</th><th style={{ ...th, textAlign: 'right' }}>Price</th><th className="hide-sm" style={th}>Comment</th><th style={th}></th>
           </tr>
         </thead>
         <tbody>
@@ -227,20 +228,21 @@ export default function FilamentsTab() {
             <tr key={f.id} style={{ borderTop: '1px solid #444' }}>
               <td style={td}><ColorSwatch filament={f} /></td>
               <td style={td}>{f.name}</td>
-              <td style={td}>{f.vendor || ''}</td>
+              <td className="hide-sm" style={td}>{f.vendor || ''}</td>
               <td style={td}>{f.material || ''}</td>
               <td style={{ ...td, textAlign: 'right' }}>{f.weight ?? ''}</td>
               <td style={{ ...td, textAlign: 'right' }}>{f.price != null ? f.price.toFixed(2) : ''}</td>
-              <td style={{ ...td, maxWidth: '260px' }}>{f.comment || ''}</td>
-              <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                <button style={btnGhost} onClick={() => { setEditId(f.id); setForm(toForm(f)); window.scrollTo(0, 0); }}>Edit</button>{' '}
-                <button style={btnDanger} onClick={() => remove(f)}>Delete</button>
+              <td className="hide-sm" style={{ ...td, maxWidth: '260px' }}>{f.comment || ''}</td>
+              <td className="actions" style={{ ...td, textAlign: 'right' }}>
+                <button style={btnAction} onClick={() => { setEditId(f.id); setForm(toForm(f)); window.scrollTo(0, 0); }}>Edit</button>{' '}
+                <button style={btnActionDanger} onClick={() => remove(f)}>Delete</button>
               </td>
             </tr>
           ))}
           {filaments.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: '#999' }} colSpan={8}>No filaments yet</td></tr>}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
