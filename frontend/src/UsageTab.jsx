@@ -313,7 +313,7 @@ function UsageTab() {
                     <div key={entry.id} className="usage-row" style={{
                       display: 'grid',
                       alignItems: 'center',
-                      gap: '12px',
+                      gap: '8px',
                       marginBottom: '12px',
                       padding: '12px',
                       backgroundColor: '#2a2a2a',
