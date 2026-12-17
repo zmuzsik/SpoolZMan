@@ -381,8 +381,20 @@ const JOB_HOUR = 'substr(used_at, 1, 13)';
 const JOB_NOTE = "COALESCE(note, '')";
 app.get('/api/print-jobs', h(async (req, res) => {
   // page_size: 0 or 'all' = every job on one page; absent = the saved default
-  const asked = req.query.page_size === 'all' ? 0 : parseInt(req.query.page_size, 10);
-  const size = Number.isInteger(asked) && asked >= 0 ? Math.min(asked, PER_PAGE_MAX) : printJobsPerPage;
+  let size = printJobsPerPage;
+  if (req.query.page_size !== undefined) {
+    if (req.query.page_size === 'all') {
+      size = 0;
+    } else {
+      const raw = String(req.query.page_size);
+      if (!/^(0|[1-9]\d*)$/.test(raw)) throw new HttpError(400, `page_size: must be 0 (all) or between ${PER_PAGE_MIN} and ${PER_PAGE_MAX}`);
+      const asked = parseInt(raw, 10);
+      if (asked !== 0 && (asked < PER_PAGE_MIN || asked > PER_PAGE_MAX)) {
+        throw new HttpError(400, `page_size: must be 0 (all) or between ${PER_PAGE_MIN} and ${PER_PAGE_MAX}`);
+      }
+      size = asked;
+    }
+  }
   const unlimited = size === 0;
   const total = (await get(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM usage GROUP BY ${JOB_HOUR}, ${JOB_NOTE})`)).n;
   const pageSize = unlimited ? Math.max(total, 1) : size;

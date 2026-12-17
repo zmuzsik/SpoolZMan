@@ -10,9 +10,9 @@ SpoolZMan is a local filament inventory and usage tracking application for 3D pr
 - Add an optional print-job note shared by the usage entries.
 - Apply per-filament flow compensation; the first filament starts with the configured default compensation.
 - Adjust compensation for each filament independently.
-- View remaining filament for active and optionally archived spools.
-- Click a spool to inspect its remaining weight and usage history.
-- View and expand print-history jobs grouped by hour and print note.
+- View print-history jobs grouped by hour and print note, one server-paginated page at a time.
+- Choose 10, 25, 50, 100, or All jobs per page for the current visit.
+- Expand multi-filament print-history jobs to inspect their individual entries.
 - Calculate estimated filament cost from weight, spool price, and initial spool weight.
 
 ### Spools
@@ -20,10 +20,12 @@ SpoolZMan is a local filament inventory and usage tracking application for 3D pr
 - Link a spool to a filament and override its price or initial weight.
 - Track used weight, remaining weight, registration date, and first/last-used dates.
 - Weigh a spool to correct its remaining weight without adding a usage-history record.
+- Store an optional spool comment or inherit a grey italic comment from the filament definition.
 - Spools with usage records are protected from deletion and must be archived instead.
 
 ### Filaments
 - Create and edit reusable filament definitions for name, vendor, material, spool weight, price, density, and diameter.
+- Add an optional comment to a filament definition.
 - Configure single, multicolor, or no color.
 - Add, remove, and reorder the colors of multicolor filaments.
 - Choose coaxial or longitudinal multicolor presentation.
@@ -33,6 +35,7 @@ SpoolZMan is a local filament inventory and usage tracking application for 3D pr
 
 ### Settings
 - Set a default flow-compensation value from 0 to 20 grams.
+- Set the default print-history page size to 10, 25, 50, 100, or All jobs.
 - Configure the SpoolmanDB catalog URL.
 - Settings are persisted in the local SQLite database.
 
@@ -99,6 +102,7 @@ The Express server serves the built frontend and API from port `4000` (or `PORT`
 Open the **Settings** tab to change:
 
 - **Default flow compensation**: Pre-filled grams for compensation-enabled filament entries.
+- **Default print jobs per page**: The print-history page size used when the Usage tab is opened.
 - **SpoolmanDB catalog URL**: The JSON catalog used when importing filament details.
 
 The catalog is cached locally for 24 hours in `backend/spoolmandb-cache.json`. Refreshing the catalog in the Filaments tab forces a download; if downloading fails, SpoolZMan can use a matching cached catalog as a stale fallback.
@@ -122,5 +126,6 @@ The database and tables are created automatically on server startup.
 - `POST /api/usage`
 - `GET /api/usage`
 - `GET /api/usage/:spoolId`
+- `GET /api/print-jobs?page=<n>&page_size=<n|all>`
 
 Every API endpoint returns JSON, including validation and server errors.
