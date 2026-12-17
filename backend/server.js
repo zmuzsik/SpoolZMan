@@ -111,7 +111,8 @@ const FILAMENT_SPEC = {
   color_hex: { type: 'hex?' },
   multi_color_hexes: { type: 'hexlist?' },
   multi_color_direction: { type: 'dir?' },
-  external_id: { type: 'text?' }
+  external_id: { type: 'text?' },
+  comment: { type: 'text?' }
 };
 const SPOOL_SPEC = {
   filament_id: { type: 'int', req: true },
@@ -127,7 +128,8 @@ const SPOOL_SELECT = `
   SELECT s.id, s.filament_id, s.price AS own_price, s.initial_weight AS own_initial_weight, s.used_weight,
          s.archived, s.comment, s.created_at, s.first_used, s.last_used,
          f.name AS f_name, f.vendor AS f_vendor, f.material AS f_material, f.density, f.diameter,
-         f.weight AS f_weight, f.price AS f_price, f.color_hex, f.multi_color_hexes, f.multi_color_direction
+         f.weight AS f_weight, f.price AS f_price, f.color_hex, f.multi_color_hexes, f.multi_color_direction,
+         f.comment AS f_comment
   FROM spools s JOIN filaments f ON f.id = s.filament_id`;
 
 // price and initial_weight are the effective values (spool override, else filament default).
@@ -161,7 +163,8 @@ function mapSpool(r) {
       price: r.f_price,
       color_hex: r.color_hex,
       multi_color_hexes: r.multi_color_hexes,
-      multi_color_direction: r.multi_color_direction
+      multi_color_direction: r.multi_color_direction,
+      comment: r.f_comment
     }
   };
 }
@@ -173,10 +176,15 @@ async function getSpool(id) {
 
 // ---------- config ----------
 let flowCompensationValue = 1.5;
+let printJobsPerPage = 25;
+const PER_PAGE_MIN = 5, PER_PAGE_MAX = 200;
 async function loadSettings() {
   const flow = await get('SELECT value FROM settings WHERE key = ?', ['flowCompensationValue']);
   const n = flow ? parseFloat(flow.value) : NaN;
   if (Number.isFinite(n)) flowCompensationValue = n;
+  const per = await get('SELECT value FROM settings WHERE key = ?', ['printJobsPerPage']);
+  const pn = per ? parseInt(per.value, 10) : NaN;
+  if (Number.isInteger(pn) && (pn === 0 || (pn >= PER_PAGE_MIN && pn <= PER_PAGE_MAX))) printJobsPerPage = pn; // 0 = all
   const url = await get('SELECT value FROM settings WHERE key = ?', ['spoolmandbUrl']);
   if (url && url.value) spoolmandb.setUrl(url.value);
   console.log('Flow compensation:', flowCompensationValue, '| SpoolmanDB URL:', spoolmandb.getUrl());
@@ -185,13 +193,14 @@ const upsertSetting = (key, value) =>
   run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
 const configJson = () => ({
   flowCompensationValue,
+  printJobsPerPage,
   spoolmandbUrl: spoolmandb.getUrl(),
   spoolmandbDefaultUrl: spoolmandb.DEFAULT_URL
 });
 
 app.get('/api/config', (req, res) => res.json(configJson()));
 app.post('/api/config', h(async (req, res) => {
-  const { flowCompensationValue: flow, spoolmandbUrl: url } = req.body;
+  const { flowCompensationValue: flow, spoolmandbUrl: url, printJobsPerPage: perPage } = req.body;
   let newUrl;
   if (url !== undefined) {
     const s = String(url ?? '').trim();
@@ -203,8 +212,14 @@ app.post('/api/config', h(async (req, res) => {
     newUrl = s; // empty string resets to the default
   }
   const newFlow = flow !== undefined ? coerce('num', flow, 'flowCompensationValue') : undefined;
+  let newPer;
+  if (perPage !== undefined) {
+    newPer = coerce('int', perPage, 'printJobsPerPage');
+    if (newPer !== 0 && (newPer < PER_PAGE_MIN || newPer > PER_PAGE_MAX)) throw new HttpError(400, `printJobsPerPage: must be 0 (all) or between ${PER_PAGE_MIN} and ${PER_PAGE_MAX}`);
+  }
 
   if (newFlow !== undefined) { await upsertSetting('flowCompensationValue', String(newFlow)); flowCompensationValue = newFlow; }
+  if (newPer !== undefined) { await upsertSetting('printJobsPerPage', String(newPer)); printJobsPerPage = newPer; }
   if (newUrl !== undefined) {
     if (newUrl) await upsertSetting('spoolmandbUrl', newUrl);
     else await run('DELETE FROM settings WHERE key = ?', ['spoolmandbUrl']);
@@ -327,31 +342,82 @@ app.get('/api/usage/:spoolId', h(async (req, res) => {
   res.json(rows.map(r => ({ date: r.date, weight: r.weight, ...(r.note && { note: r.note }) })));
 }));
 
+// One usage row shaped for the UI (cost is derived from the spool's effective price and initial weight)
+function usageEntry(r, spools) {
+  const s = spools.get(r.spool_id);
+  const cost = s && s.price && s.initial_weight ? ((r.weight / s.initial_weight) * s.price).toFixed(2) : null;
+  return {
+    id: r.id,
+    date: r.date,
+    weight: r.weight,
+    note: r.note,
+    cost,
+    spool: {
+      id: r.spool_id,
+      name: s?.filament.name || 'Unknown',
+      vendor: s?.filament.vendor.name || 'Unknown',
+      material: s?.filament.material || 'Unknown',
+      color_hex: s?.filament.color_hex ?? null,
+      multi_color_hexes: s?.filament.multi_color_hexes ?? null,
+      multi_color_direction: s?.filament.multi_color_direction ?? null,
+      price: s?.price,
+      initial_weight: s?.initial_weight
+    }
+  };
+}
+const loadSpoolMap = async () => new Map((await all(SPOOL_SELECT)).map(r => [r.id, mapSpool(r)]));
+
+// Full, unpaginated list (kept for scripts/exports)
 app.get('/api/usage', h(async (req, res) => {
   const rows = await all('SELECT id, spool_id, used_at AS date, weight, note FROM usage ORDER BY used_at DESC');
-  const spools = new Map((await all(SPOOL_SELECT)).map(r => [r.id, mapSpool(r)]));
-  res.json(rows.map(r => {
-    const s = spools.get(r.spool_id);
-    const cost = s && s.price && s.initial_weight ? ((r.weight / s.initial_weight) * s.price).toFixed(2) : null;
-    return {
-      id: r.id,
-      date: r.date,
-      weight: r.weight,
-      note: r.note,
-      cost,
-      spool: {
-        id: r.spool_id,
-        name: s?.filament.name || 'Unknown',
-        vendor: s?.filament.vendor.name || 'Unknown',
-        material: s?.filament.material || 'Unknown',
-        color_hex: s?.filament.color_hex ?? null,
-        multi_color_hexes: s?.filament.multi_color_hexes ?? null,
-        multi_color_direction: s?.filament.multi_color_direction ?? null,
-        price: s?.price,
-        initial_weight: s?.initial_weight
-      }
-    };
-  }));
+  const spools = await loadSpoolMap();
+  res.json(rows.map(r => usageEntry(r, spools)));
+}));
+
+// ---------- print jobs (usage rows grouped by hour + note, paginated) ----------
+// A job = usage rows in the same UTC hour with the same note. Boundaries equal local hours for
+// whole-hour offsets such as Singapore (UTC+8). Pagination is over jobs, so a job never splits.
+const JOB_HOUR = 'substr(used_at, 1, 13)';
+const JOB_NOTE = "COALESCE(note, '')";
+app.get('/api/print-jobs', h(async (req, res) => {
+  // page_size: 0 or 'all' = every job on one page; absent = the saved default
+  const asked = req.query.page_size === 'all' ? 0 : parseInt(req.query.page_size, 10);
+  const size = Number.isInteger(asked) && asked >= 0 ? Math.min(asked, PER_PAGE_MAX) : printJobsPerPage;
+  const unlimited = size === 0;
+  const total = (await get(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM usage GROUP BY ${JOB_HOUR}, ${JOB_NOTE})`)).n;
+  const pageSize = unlimited ? Math.max(total, 1) : size;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(parseInt(req.query.page, 10) || 1, 1), pages);
+
+  const groups = await all(
+    `SELECT ${JOB_HOUR} AS hour, ${JOB_NOTE} AS note, MAX(used_at) AS last_at
+     FROM usage GROUP BY hour, note ORDER BY last_at DESC, note LIMIT ? OFFSET ?`,
+    [pageSize, (page - 1) * pageSize]);
+
+  const jobs = [];
+  if (groups.length) {
+    // unlimited: every row belongs to a listed job, so skip the parameter-heavy filter
+    const where = unlimited ? '1' : groups.map(() => `(${JOB_HOUR} = ? AND ${JOB_NOTE} = ?)`).join(' OR ');
+    const rows = await all(
+      `SELECT id, spool_id, used_at AS date, weight, note FROM usage WHERE ${where} ORDER BY used_at DESC`,
+      unlimited ? [] : groups.flatMap(g => [g.hour, g.note]));
+    const spools = await loadSpoolMap();
+    const byKey = new Map(groups.map(g => {
+      const key = `${g.hour}|${g.note}`;
+      const job = { jobKey: key, date: g.last_at, note: g.note, entries: [], totalWeight: 0, totalCost: 0 };
+      jobs.push(job);
+      return [key, job];
+    }));
+    for (const r of rows) {
+      const job = byKey.get(`${r.date.slice(0, 13)}|${r.note || ''}`);
+      if (!job) continue;
+      const e = usageEntry(r, spools);
+      job.entries.push(e);
+      job.totalWeight += parseFloat(e.weight) || 0;
+      job.totalCost += parseFloat(e.cost) || 0;
+    }
+  }
+  res.json({ jobs, total, page, pageSize: size, pages });
 }));
 
 // ---------- static frontend ----------
@@ -365,6 +431,9 @@ const PORT = process.env.PORT || 4000;
 (async () => {
   await exec('PRAGMA foreign_keys = ON');
   await exec(SCHEMA_SQL);
+  // Migrations (idempotent)
+  const filamentCols = await all('PRAGMA table_info(filaments)');
+  if (!filamentCols.some(c => c.name === 'comment')) await exec('ALTER TABLE filaments ADD COLUMN comment TEXT');
   await loadSettings();
   console.log('Starting SpoolZMan backend...');
   app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));

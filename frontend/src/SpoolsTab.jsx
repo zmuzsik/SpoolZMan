@@ -105,7 +105,7 @@ export default function SpoolsTab() {
           <tr style={{ backgroundColor: '#2d2d2d' }}>
             <th style={th}>#</th><th style={th}>Color</th><th style={th}>Filament</th><th style={th}>Material</th><th style={th}>Vendor</th>
             <th style={{ ...th, textAlign: 'right' }}>Price</th><th style={{ ...th, textAlign: 'right' }}>Used (g)</th>
-            <th style={{ ...th, textAlign: 'right' }}>Remaining (g)</th><th style={th}></th>
+            <th style={{ ...th, textAlign: 'right' }}>Remaining (g)</th><th style={th}>Comment</th><th style={th}></th>
           </tr>
         </thead>
         <tbody>
@@ -119,6 +119,7 @@ export default function SpoolsTab() {
               <td style={{ ...td, textAlign: 'right' }}>{s.price != null ? s.price.toFixed(2) : ''}{s.own_price != null && <span title="Spool-specific price" style={{ color: '#ff9800' }}> *</span>}</td>
               <td style={{ ...td, textAlign: 'right' }}>{s.used_weight.toFixed(1)}</td>
               <td style={{ ...td, textAlign: 'right' }}>{s.remaining_weight != null ? s.remaining_weight.toFixed(1) : 'N/A'}</td>
+              <td style={{ ...td, maxWidth: '260px', ...(!s.comment && { color: '#999', fontStyle: 'italic' }) }}>{s.comment || s.filament.comment || ''}</td>
               <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 <button style={btnGhost} onClick={() => startEdit(s)}>Edit</button>{' '}
                 <button style={btnGhost} onClick={() => correct(s)}>Weigh</button>{' '}
@@ -127,10 +128,10 @@ export default function SpoolsTab() {
               </td>
             </tr>
           ))}
-          {spools.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: '#999' }} colSpan={9}>No spools</td></tr>}
+          {spools.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: '#999' }} colSpan={10}>No spools</td></tr>}
         </tbody>
       </table>
-      <small style={{ color: '#999', display: 'block', marginTop: '8px' }}>* spool-specific price. Delete only works for spools without usage records, archive the rest.</small>
+      <small style={{ color: '#999', display: 'block', marginTop: '8px' }}>* spool-specific price. Delete only works for spools without usage records, archive the rest. Grey italic comment = inherited from the filament.</small>
     </div>
   );
 }

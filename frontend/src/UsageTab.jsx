@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 
 function UsageTab() {
   const [spools, setSpools] = useState([]);
-  const [showArchived, setShowArchived] = useState(false);
   const [selectedSpool, setSelectedSpool] = useState('');
   const [gramsUsed, setGramsUsed] = useState('');
   const [note, setNote] = useState('');
@@ -21,34 +20,26 @@ function UsageTab() {
   // Print job grouping state
   const [expandedJobs, setExpandedJobs] = useState(new Set());
 
-  // Usage tracking state
-  const [selectedSpoolForUsage, setSelectedSpoolForUsage] = useState(null);
-  const [usageHistory, setUsageHistory] = useState({});
-  const [currentView, setCurrentView] = useState('remaining'); // 'remaining' or 'history'
-  const [allUsageHistory, setAllUsageHistory] = useState([]);
+  // Print history state (paginated server-side by print job)
+  const [jobs, setJobs] = useState([]);
+  const [totalJobs, setTotalJobs] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(null); // starts at the printJobsPerPage setting; the dropdown overrides it for this visit only
+  const PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 0]; // 0 = all
 
-  // Fetch usage history for a specific spool
-  const fetchUsageHistory = async (spoolId) => {
+  const fetchJobs = async () => {
     try {
-      const res = await fetch(`/api/usage/${spoolId}`);
+      const res = await fetch(`/api/print-jobs?page=${page}&page_size=${pageSize}`);
       if (res.ok) {
         const data = await res.json();
-        setUsageHistory(prev => ({ ...prev, [spoolId]: data }));
+        setJobs(data.jobs);
+        setTotalJobs(data.total);
+        setTotalPages(data.pages);
+        if (data.page !== page) setPage(data.page); // server clamps out-of-range pages
       }
     } catch (err) {
-      console.error('Error fetching usage history:', err);
-    }
-  };
-
-  const fetchAllUsageHistory = async () => {
-    try {
-      const res = await fetch(`/api/usage`);
-      if (res.ok) {
-        const data = await res.json();
-        setAllUsageHistory(data);
-      }
-    } catch (err) {
-      console.error('Error fetching all usage history:', err);
+      console.error('Error fetching print jobs:', err);
     }
   };
 
@@ -59,6 +50,7 @@ function UsageTab() {
         return res.json();
       })
       .then(data => {
+        setPageSize(data.printJobsPerPage ?? 25);
         if (data.flowCompensationValue !== undefined) {
           setFlowCompensationValue(data.flowCompensationValue);
           setFilamentEntries(prev => prev.map((e, i) => i === 0 && e.compensate ? { ...e, compensation: String(data.flowCompensationValue) } : e));
@@ -66,6 +58,7 @@ function UsageTab() {
       })
       .catch(err => {
         setMessage('Error loading config: ' + err.message);
+        setPageSize(prev => prev ?? 25);
         console.error('Config fetch error:', err);
       });
   }, []);
@@ -81,13 +74,11 @@ function UsageTab() {
         setMessage('Error loading spools: ' + err.message);
         console.error('Spools fetch error:', err);
       });
-    if (currentView === 'history') {
-      fetchAllUsageHistory();
-    }
-    if (currentView === 'remaining') {
-      spools.forEach(spool => fetchUsageHistory(spool.id));
-    }
-  }, [message, refreshTrigger, currentView]);
+  }, [message, refreshTrigger]);
+
+  useEffect(() => {
+    if (pageSize !== null) fetchJobs();
+  }, [page, pageSize, refreshTrigger]);
 
   // Helper functions for multi-filament entry
   const addFilamentEntry = () => {
@@ -228,13 +219,8 @@ function UsageTab() {
       if (results.failed.length === 0) {
         setNote('');
         setFilamentEntries([newEntry(true)]);
+        setPage(1);
         setRefreshTrigger(prev => prev + 1);
-        if (selectedSpoolForUsage) {
-          fetchUsageHistory(selectedSpoolForUsage.id);
-        }
-        if (currentView === 'history') {
-          fetchAllUsageHistory();
-        }
       }
 
     } catch (err) {
@@ -242,11 +228,6 @@ function UsageTab() {
     } finally {
       setIsSubmitting(false);
     }
-  };
-  // Handle spool row click to show usage details
-  const handleSpoolClick = (spool) => {
-    setSelectedSpoolForUsage(spool);
-    fetchUsageHistory(spool.id);
   };
 
   // Close dropdown when clicking outside
@@ -260,41 +241,6 @@ function UsageTab() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Group usage history by print job (same hour + note)
-  const groupPrintJobs = (usageHistory) => {
-    if (usageHistory.length === 0) return [];
-
-    const groups = {};
-
-    usageHistory.forEach(usage => {
-      const date = new Date(usage.date);
-      // Create key: year-month-day-hour + note
-      const hourKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}-${date.getHours()}`;
-      const note = usage.note || '';
-      const groupKey = `${hourKey}|${note}`;
-
-      if (!groups[groupKey]) {
-        groups[groupKey] = {
-          jobKey: groupKey,
-          date: usage.date,
-          note: note,
-          entries: [],
-          totalWeight: 0,
-          totalCost: 0
-        };
-      }
-
-      groups[groupKey].entries.push(usage);
-      groups[groupKey].totalWeight += parseFloat(usage.weight) || 0;
-      groups[groupKey].totalCost += parseFloat(usage.cost) || 0;
-    });
-
-    // Convert to array and sort by date descending
-    return Object.values(groups).sort((a, b) =>
-      new Date(b.date) - new Date(a.date)
-    );
-  };
-
   const toggleJobExpansion = (jobKey) => {
     setExpandedJobs(prev => {
       const newSet = new Set(prev);
@@ -307,7 +253,16 @@ function UsageTab() {
     });
   };
 
-  const groupedJobs = groupPrintJobs(allUsageHistory);
+  const pageSizeOptions = [...new Set([...PAGE_SIZE_OPTIONS, ...(pageSize === null ? [] : [pageSize])])].sort((x, y) => (x || Infinity) - (y || Infinity));
+  const pagerBtn = (disabled) => ({
+    background: 'transparent',
+    color: disabled ? '#555' : '#4a9eff',
+    border: `1px solid ${disabled ? '#444' : '#4a9eff'}`,
+    borderRadius: '6px',
+    padding: '8px 14px',
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    fontSize: '14px'
+  });
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', gap: '0', width: '100%' }}>
@@ -649,452 +604,246 @@ function UsageTab() {
             </div>
           )}
 
-          {/* View Toggle Buttons */}
-          <div style={{
-            display: 'flex',
-            gap: '8px',
-            marginBottom: '24px',
-            padding: '4px',
-            backgroundColor: '#1e1e1e',
-            borderRadius: '8px',
-            border: '1px solid #444',
-            width: 'fit-content'
-          }}>
-            <button
-              onClick={() => setCurrentView('remaining')}
-              style={{
-                backgroundColor: currentView === 'remaining' ? '#ff9800' : 'transparent',
-                color: currentView === 'remaining' ? '#000' : '#fff',
-                border: 'none',
-                padding: '8px 16px',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontWeight: 'bold'
-              }}
-            >
-              Remaining Filament
-            </button>
-            <button
-              onClick={() => setCurrentView('history')}
-              style={{
-                backgroundColor: currentView === 'history' ? '#ff9800' : 'transparent',
-                color: currentView === 'history' ? '#000' : '#fff',
-                border: 'none',
-                padding: '8px 16px',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontWeight: 'bold'
-              }}
-            >
-              Print History
-            </button>
-          </div>
-
           <div style={{ display: 'flex', gap: '20px' }}>
-            {currentView === 'remaining' ? (
-              <>
-                {/* Filament Table - Now takes more space */}
-                <div style={{ flex: '1', minWidth: '0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <h2>Remaining Filament</h2>
-                    <label style={{ flexDirection: 'row', alignItems: 'center', gap: '6px', fontSize: '14px' }}>
-                      <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} style={{ width: 'auto', margin: 0 }} />
-                      Show archived
-                    </label>
-                  </div>
-                  <table style={{
-                    width: '100%',
-                    borderCollapse: 'collapse',
-                    backgroundColor: '#1e1e1e',
-                    borderRadius: '8px',
-                    overflow: 'hidden'
-                  }}>
-                    <thead>
-                      <tr style={{ backgroundColor: '#2d2d2d' }}>
-                        <th style={{ textAlign: 'left', padding: '12px' }}>Color</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Material</th>
-                        <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
-                        <th style={{ textAlign: 'right', padding: '8px' }}>Printed (g)</th>
-                        <th style={{ textAlign: 'right', padding: '8px' }}>Remaining (g)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {spools.filter(s => showArchived || !s.archived).map(spool => (
+            <div style={{ flex: '1', minWidth: '0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2>Print History</h2>
+                <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', fontSize: '14px', color: '#b0b0b0' }}>
+                  Jobs per page
+                  <select
+                    value={pageSize ?? 25}
+                    onChange={e => { setPageSize(parseInt(e.target.value, 10)); setPage(1); }}
+                    style={{ backgroundColor: '#1e1e1e', color: '#e0e0e0', border: '1px solid #444', borderRadius: '6px', padding: '6px 8px', fontSize: '14px', width: 'auto' }}
+                  >
+                    {pageSizeOptions.map(n => <option key={n} value={n}>{n === 0 ? 'All' : n}</option>)}
+                  </select>
+                </label>
+              </div>
+              <table style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                backgroundColor: '#1e1e1e',
+                borderRadius: '8px',
+                overflow: 'hidden'
+              }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#2d2d2d' }}>
+                    <th style={{ textAlign: 'left', padding: '12px' }}>Date</th>
+                    <th style={{ textAlign: 'left', padding: '8px' }}>Color</th>
+                    <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
+                    <th style={{ textAlign: 'left', padding: '8px' }}>Material</th>
+                    <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
+                    <th style={{ textAlign: 'right', padding: '8px' }}>Weight (g)</th>
+                    <th style={{ textAlign: 'right', padding: '8px' }}>Cost</th>
+                    <th style={{ textAlign: 'left', padding: '8px' }}>Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jobs.map(job => {
+                    const isExpanded = expandedJobs.has(job.jobKey);
+                    const isMultiFilament = job.entries.length > 1;
+
+                    return (
+                      <React.Fragment key={job.jobKey}>
+                        {/* Main job row */}
                         <tr
-                          key={spool.id}
                           style={{
                             borderTop: '1px solid #444',
-                            backgroundColor: spool.id === selectedSpoolForUsage?.id ? '#2d2d2d' : 'transparent',
-                            cursor: 'pointer',
-                            opacity: spool.archived ? 0.55 : 1
+                            backgroundColor: isExpanded ? '#2a2a2a' : 'transparent',
+                            cursor: isMultiFilament ? 'pointer' : 'default'
                           }}
-                          onClick={() => handleSpoolClick(spool)}
+                          onClick={() => isMultiFilament && toggleJobExpansion(job.jobKey)}
                         >
+                          <td style={{ padding: '8px', fontSize: '14px' }}>
+                            {new Date(job.date).toLocaleDateString("en-SG")}
+                          </td>
                           <td style={{ padding: '8px' }}>
-                            {spool.filament?.color_hex ? (
-                              <span style={{
-                                display: 'inline-block',
-                                width: '16px',
-                                height: '16px',
-                                borderRadius: '50%',
-                                backgroundColor: `#${spool.filament.color_hex}`,
-                                border: '1px solid #666'
-                              }} />
-                            ) : spool.filament?.multi_color_hexes ? (
-                              <span style={{
-                                display: 'inline-block',
-                                width: '16px',
-                                height: '16px',
-                                borderRadius: '50%',
-                                background: `linear-gradient(${spool.filament.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${spool.filament.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
-                                border: '1px solid #666'
-                              }} />
-                            ) : null}
+                            {isMultiFilament ? (
+                              <div style={{ display: 'flex', gap: '2px' }}>
+                                {job.entries.slice(0, 5).map((entry, idx) => (
+                                  <span key={idx}>
+                                    {entry.spool?.color_hex ? (
+                                      <span style={{
+                                        display: 'inline-block',
+                                        width: '16px',
+                                        height: '16px',
+                                        borderRadius: '50%',
+                                        backgroundColor: `#${entry.spool.color_hex}`,
+                                        border: '1px solid #666'
+                                      }} />
+                                    ) : entry.spool?.multi_color_hexes ? (
+                                      <span style={{
+                                        display: 'inline-block',
+                                        width: '16px',
+                                        height: '16px',
+                                        borderRadius: '50%',
+                                        background: `linear-gradient(${entry.spool.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${entry.spool.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
+                                        border: '1px solid #666'
+                                      }} />
+                                    ) : null}
+                                  </span>
+                                ))}
+                                {job.entries.length > 5 && (
+                                  <span style={{ fontSize: '12px', color: '#999', marginLeft: '4px' }}>
+                                    +{job.entries.length - 5}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              job.entries[0].spool?.color_hex ? (
+                                <span style={{
+                                  display: 'inline-block',
+                                  width: '16px',
+                                  height: '16px',
+                                  borderRadius: '50%',
+                                  backgroundColor: `#${job.entries[0].spool.color_hex}`,
+                                  border: '1px solid #666'
+                                }} />
+                              ) : job.entries[0].spool?.multi_color_hexes ? (
+                                <span style={{
+                                  display: 'inline-block',
+                                  width: '16px',
+                                  height: '16px',
+                                  borderRadius: '50%',
+                                  background: `linear-gradient(${job.entries[0].spool.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${job.entries[0].spool.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
+                                  border: '1px solid #666'
+                                }} />
+                              ) : null
+                            )}
                           </td>
-                          <td style={{ padding: '8px' }}>{spool.filament?.name || 'Unknown'}{spool.archived && <span style={{ color: '#999' }}> (archived)</span>}</td>
-                          <td style={{ padding: '8px' }}>{spool.filament?.material || 'Unknown'}</td>
-                          <td style={{ padding: '8px' }}>{spool.filament?.vendor?.name || 'Unknown'}</td>
-                          <td style={{ textAlign: 'right', padding: '8px' }}>
-                            {usageHistory[spool.id]
-                              ? usageHistory[spool.id].reduce((sum, u) => sum + (parseFloat(u.weight) || 0), 0).toFixed(1)
-                              : '…'}
+                          <td style={{ padding: '8px' }}>
+                            {isMultiFilament ? (
+                              (() => {
+                                // Check if all filaments are the same
+                                const allSameFilament = job.entries.every(e =>
+                                  e.spool?.name === job.entries[0].spool?.name
+                                );
+                                return allSameFilament ?
+                                  (job.entries[0].spool?.name || 'Unknown') :
+                                  <span style={{ color: '#999', fontSize: '14px' }}>
+                                    {job.entries.length} filaments
+                                  </span>;
+                              })()
+                            ) : (
+                              job.entries[0].spool?.name || 'Unknown'
+                            )}
                           </td>
-                          <td style={{ textAlign: 'right', padding: '8px' }}>
-                            {spool.remaining_weight?.toFixed(1) || 'N/A'}
+                          <td style={{ padding: '8px' }}>
+                            {(() => {
+                              const materials = [...new Set(job.entries.map(entry => entry.spool?.material || 'Unknown'))];
+                              return materials.length === 1
+                                ? materials[0]
+                                : <span style={{ color: '#999', fontSize: '14px' }}>{materials.join(' + ')}</span>;
+                            })()}
+                          </td>
+                          <td style={{ padding: '8px' }}>
+                            {isMultiFilament ? (
+                              (() => {
+                                // Check if all vendors are the same
+                                const allSameVendor = job.entries.every(e =>
+                                  e.spool?.vendor === job.entries[0].spool?.vendor
+                                );
+                                return allSameVendor ?
+                                  (job.entries[0].spool?.vendor || 'Unknown') :
+                                  <span style={{ color: '#999', fontSize: '14px' }}>Multiple</span>;
+                              })()
+                            ) : (
+                              job.entries[0].spool?.vendor || 'Unknown'
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right', padding: '8px', fontWeight: 'bold', color: '#ff9800' }}>
+                            {job.totalWeight.toFixed(1)}
+                            {isMultiFilament && (
+                              <span style={{
+                                marginLeft: '8px',
+                                fontSize: '12px',
+                                color: '#4a9eff'
+                              }}>
+                                {isExpanded ? '▼' : '▶'}
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right', padding: '8px', color: '#4caf50' }}>
+                            ${job.totalCost.toFixed(2)}
+                          </td>
+                          <td style={{ padding: '8px', fontSize: '14px', fontStyle: 'italic', color: '#ccc' }}>
+                            {job.note || '-'}
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ) : (
-              /* Print History View */
-              <div style={{ flex: '1', minWidth: '0' }}>
-                <h2>Print History</h2>
-                <table style={{
-                  width: '100%',
-                  borderCollapse: 'collapse',
-                  backgroundColor: '#1e1e1e',
-                  borderRadius: '8px',
-                  overflow: 'hidden'
-                }}>
-                  <thead>
-                    <tr style={{ backgroundColor: '#2d2d2d' }}>
-                      <th style={{ textAlign: 'left', padding: '12px' }}>Date</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Color</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Filament</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Material</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Vendor</th>
-                      <th style={{ textAlign: 'right', padding: '8px' }}>Weight (g)</th>
-                      <th style={{ textAlign: 'right', padding: '8px' }}>Cost</th>
-                      <th style={{ textAlign: 'left', padding: '8px' }}>Note</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groupedJobs.map(job => {
-                      const isExpanded = expandedJobs.has(job.jobKey);
-                      const isMultiFilament = job.entries.length > 1;
 
-                      return (
-                        <React.Fragment key={job.jobKey}>
-                          {/* Main job row */}
+                        {/* Expanded detail rows */}
+                        {isExpanded && job.entries.map((entry, idx) => (
                           <tr
+                            key={`${job.jobKey}-${idx}`}
                             style={{
-                              borderTop: '1px solid #444',
-                              backgroundColor: isExpanded ? '#2a2a2a' : 'transparent',
-                              cursor: isMultiFilament ? 'pointer' : 'default'
+                              borderTop: '1px solid #333',
+                              backgroundColor: '#252525'
                             }}
-                            onClick={() => isMultiFilament && toggleJobExpansion(job.jobKey)}
                           >
-                            <td style={{ padding: '8px', fontSize: '14px' }}>
-                              {new Date(job.date).toLocaleDateString("en-SG")}
+                            <td style={{ padding: '8px 8px 8px 24px', fontSize: '13px', color: '#999' }}>
+                              └─
                             </td>
                             <td style={{ padding: '8px' }}>
-                              {isMultiFilament ? (
-                                <div style={{ display: 'flex', gap: '2px' }}>
-                                  {job.entries.slice(0, 5).map((entry, idx) => (
-                                    <span key={idx}>
-                                      {entry.spool?.color_hex ? (
-                                        <span style={{
-                                          display: 'inline-block',
-                                          width: '16px',
-                                          height: '16px',
-                                          borderRadius: '50%',
-                                          backgroundColor: `#${entry.spool.color_hex}`,
-                                          border: '1px solid #666'
-                                        }} />
-                                      ) : entry.spool?.multi_color_hexes ? (
-                                        <span style={{
-                                          display: 'inline-block',
-                                          width: '16px',
-                                          height: '16px',
-                                          borderRadius: '50%',
-                                          background: `linear-gradient(${entry.spool.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${entry.spool.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
-                                          border: '1px solid #666'
-                                        }} />
-                                      ) : null}
-                                    </span>
-                                  ))}
-                                  {job.entries.length > 5 && (
-                                    <span style={{ fontSize: '12px', color: '#999', marginLeft: '4px' }}>
-                                      +{job.entries.length - 5}
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                job.entries[0].spool?.color_hex ? (
-                                  <span style={{
-                                    display: 'inline-block',
-                                    width: '16px',
-                                    height: '16px',
-                                    borderRadius: '50%',
-                                    backgroundColor: `#${job.entries[0].spool.color_hex}`,
-                                    border: '1px solid #666'
-                                  }} />
-                                ) : job.entries[0].spool?.multi_color_hexes ? (
-                                  <span style={{
-                                    display: 'inline-block',
-                                    width: '16px',
-                                    height: '16px',
-                                    borderRadius: '50%',
-                                    background: `linear-gradient(${job.entries[0].spool.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${job.entries[0].spool.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
-                                    border: '1px solid #666'
-                                  }} />
-                                ) : null
-                              )}
-                            </td>
-                            <td style={{ padding: '8px' }}>
-                              {isMultiFilament ? (
-                                (() => {
-                                  // Check if all filaments are the same
-                                  const allSameFilament = job.entries.every(e =>
-                                    e.spool?.name === job.entries[0].spool?.name
-                                  );
-                                  return allSameFilament ?
-                                    (job.entries[0].spool?.name || 'Unknown') :
-                                    <span style={{ color: '#999', fontSize: '14px' }}>
-                                      {job.entries.length} filaments
-                                    </span>;
-                                })()
-                              ) : (
-                                job.entries[0].spool?.name || 'Unknown'
-                              )}
-                            </td>
-                            <td style={{ padding: '8px' }}>
-                              {(() => {
-                                const materials = [...new Set(job.entries.map(entry => entry.spool?.material || 'Unknown'))];
-                                return materials.length === 1
-                                  ? materials[0]
-                                  : <span style={{ color: '#999', fontSize: '14px' }}>{materials.join(' + ')}</span>;
-                              })()}
-                            </td>
-                            <td style={{ padding: '8px' }}>
-                              {isMultiFilament ? (
-                                (() => {
-                                  // Check if all vendors are the same
-                                  const allSameVendor = job.entries.every(e =>
-                                    e.spool?.vendor === job.entries[0].spool?.vendor
-                                  );
-                                  return allSameVendor ?
-                                    (job.entries[0].spool?.vendor || 'Unknown') :
-                                    <span style={{ color: '#999', fontSize: '14px' }}>Multiple</span>;
-                                })()
-                              ) : (
-                                job.entries[0].spool?.vendor || 'Unknown'
-                              )}
-                            </td>
-                            <td style={{ textAlign: 'right', padding: '8px', fontWeight: 'bold', color: '#ff9800' }}>
-                              {job.totalWeight.toFixed(1)}
-                              {isMultiFilament && (
+                              {entry.spool?.color_hex ? (
                                 <span style={{
-                                  marginLeft: '8px',
-                                  fontSize: '12px',
-                                  color: '#4a9eff'
-                                }}>
-                                  {isExpanded ? '▼' : '▶'}
-                                </span>
-                              )}
+                                  display: 'inline-block',
+                                  width: '14px',
+                                  height: '14px',
+                                  borderRadius: '50%',
+                                  backgroundColor: `#${entry.spool.color_hex}`,
+                                  border: '1px solid #666'
+                                }} />
+                              ) : entry.spool?.multi_color_hexes ? (
+                                <span style={{
+                                  display: 'inline-block',
+                                  width: '14px',
+                                  height: '14px',
+                                  borderRadius: '50%',
+                                  background: `linear-gradient(${entry.spool.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${entry.spool.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
+                                  border: '1px solid #666'
+                                }} />
+                              ) : null}
                             </td>
-                            <td style={{ textAlign: 'right', padding: '8px', color: '#4caf50' }}>
-                              ${job.totalCost.toFixed(2)}
+                            <td style={{ padding: '8px', fontSize: '13px' }}>
+                              {entry.spool?.name || 'Unknown'}
                             </td>
-                            <td style={{ padding: '8px', fontSize: '14px', fontStyle: 'italic', color: '#ccc' }}>
-                              {job.note || '-'}
+                            <td style={{ padding: '8px', fontSize: '13px' }}>
+                              {entry.spool?.material || 'Unknown'}
                             </td>
+                            <td style={{ padding: '8px', fontSize: '13px' }}>
+                              {entry.spool?.vendor || 'Unknown'}
+                            </td>
+                            <td style={{ textAlign: 'right', padding: '8px', fontSize: '13px', color: '#ff9800' }}>
+                              {entry.weight}
+                            </td>
+                            <td style={{ textAlign: 'right', padding: '8px', fontSize: '13px', color: '#4caf50' }}>
+                              ${entry.cost || 'N/A'}
+                            </td>
+                            <td style={{ padding: '8px' }}></td>
                           </tr>
-
-                          {/* Expanded detail rows */}
-                          {isExpanded && job.entries.map((entry, idx) => (
-                            <tr
-                              key={`${job.jobKey}-${idx}`}
-                              style={{
-                                borderTop: '1px solid #333',
-                                backgroundColor: '#252525'
-                              }}
-                            >
-                              <td style={{ padding: '8px 8px 8px 24px', fontSize: '13px', color: '#999' }}>
-                                └─
-                              </td>
-                              <td style={{ padding: '8px' }}>
-                                {entry.spool?.color_hex ? (
-                                  <span style={{
-                                    display: 'inline-block',
-                                    width: '14px',
-                                    height: '14px',
-                                    borderRadius: '50%',
-                                    backgroundColor: `#${entry.spool.color_hex}`,
-                                    border: '1px solid #666'
-                                  }} />
-                                ) : entry.spool?.multi_color_hexes ? (
-                                  <span style={{
-                                    display: 'inline-block',
-                                    width: '14px',
-                                    height: '14px',
-                                    borderRadius: '50%',
-                                    background: `linear-gradient(${entry.spool.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${entry.spool.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
-                                    border: '1px solid #666'
-                                  }} />
-                                ) : null}
-                              </td>
-                              <td style={{ padding: '8px', fontSize: '13px' }}>
-                                {entry.spool?.name || 'Unknown'}
-                              </td>
-                              <td style={{ padding: '8px', fontSize: '13px' }}>
-                                {entry.spool?.material || 'Unknown'}
-                              </td>
-                              <td style={{ padding: '8px', fontSize: '13px' }}>
-                                {entry.spool?.vendor || 'Unknown'}
-                              </td>
-                              <td style={{ textAlign: 'right', padding: '8px', fontSize: '13px', color: '#ff9800' }}>
-                                {entry.weight}
-                              </td>
-                              <td style={{ textAlign: 'right', padding: '8px', fontSize: '13px', color: '#4caf50' }}>
-                                ${entry.cost || 'N/A'}
-                              </td>
-                              <td style={{ padding: '8px' }}></td>
-                            </tr>
-                          ))}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {groupedJobs.length === 0 && (
-                  <div style={{ textAlign: 'center', color: '#999', padding: '40px' }}>
-                    No print history found
-                  </div>
-                )}
-              </div>
-
-            )}
-            {/* Usage Details Panel - Only show on remaining view */}
-            {currentView === 'remaining' && selectedSpoolForUsage && (
-              <div style={{
-                flex: '0 0 400px',
-                backgroundColor: '#1e1e1e',
-                border: '1px solid #444',
-                borderRadius: '8px',
-                padding: '16px'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <h3 style={{ margin: '0', color: '#ff9800' }}>Usage History</h3>
-                  <button
-                    onClick={() => setSelectedSpoolForUsage(null)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#999',
-                      cursor: 'pointer',
-                      fontSize: '18px'
-                    }}
-                  >
-                    ×
-                  </button>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {totalJobs === 0 && (
+                <div style={{ textAlign: 'center', color: '#999', padding: '40px' }}>
+                  No print history found
                 </div>
-
-                <div style={{ marginBottom: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                    {selectedSpoolForUsage.filament?.color_hex ? (
-                      <span style={{
-                        display: 'inline-block',
-                        width: '16px',
-                        height: '16px',
-                        borderRadius: '50%',
-                        backgroundColor: `#${selectedSpoolForUsage.filament.color_hex}`,
-                        border: '1px solid #666'
-                      }} />
-                    ) : selectedSpoolForUsage.filament?.multi_color_hexes ? (
-                      <span style={{
-                        display: 'inline-block',
-                        width: '16px',
-                        height: '16px',
-                        borderRadius: '50%',
-                        background: `linear-gradient(${selectedSpoolForUsage.filament.multi_color_direction === 'longitudinal' ? '0deg' : '90deg'}, ${selectedSpoolForUsage.filament.multi_color_hexes.split(',').map(color => `#${color.trim()}`).join(', ')})`,
-                        border: '1px solid #666'
-                      }} />
-                    ) : null}
-                    <strong>{selectedSpoolForUsage.filament?.name || 'Unknown'}</strong>
-                  </div>
-                  <div style={{ fontSize: '14px', color: '#999' }}>
-                    {selectedSpoolForUsage.filament?.vendor?.name || 'Unknown Vendor'}
-                    {selectedSpoolForUsage.filament?.material ? ` · ${selectedSpoolForUsage.filament.material}` : ''}
-                  </div>
-                  <div style={{ fontSize: '14px', color: '#999' }}>
-                    Remaining: {selectedSpoolForUsage.remaining_weight?.toFixed(1) || 'N/A'}g
-                  </div>
+              )}
+              {totalJobs > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', padding: '16px' }}>
+                  <button disabled={page <= 1} onClick={() => setPage(1)} style={pagerBtn(page <= 1)}>«</button>
+                  <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} style={pagerBtn(page <= 1)}>Prev</button>
+                  <span style={{ fontSize: '13px', color: '#999' }}>
+                    Page {page} of {totalPages} · {totalJobs} print jobs
+                  </span>
+                  <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} style={pagerBtn(page >= totalPages)}>Next</button>
+                  <button disabled={page >= totalPages} onClick={() => setPage(totalPages)} style={pagerBtn(page >= totalPages)}>»</button>
                 </div>
-
-                {/* Usage History List */}
-                <div style={{ maxHeight: 'calc(100vh - 260px)', minHeight: '300px', overflowY: 'auto' }}>
-                  {usageHistory[selectedSpoolForUsage.id] ? (
-                    usageHistory[selectedSpoolForUsage.id].length > 0 ? (
-                      usageHistory[selectedSpoolForUsage.id].map((usage, index) => (
-                        <div key={index} style={{
-                          padding: '8px',
-                          marginBottom: '8px',
-                          backgroundColor: '#2d2d2d',
-                          borderRadius: '4px',
-                          border: '1px solid #444'
-                        }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: '14px', color: '#999' }}>
-                              {new Date(usage.date).toLocaleDateString("en-SG")}
-                            </span>
-                            <span style={{ fontWeight: 'bold', color: '#ff9800' }}>
-                              {usage.weight}g
-                            </span>
-                          </div>
-                          {usage.note && (
-                            <div style={{ fontSize: '12px', color: '#ccc', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <span style={{ fontStyle: 'italic' }}>{usage.note}
-                              </span>
-                              <span style={{ fontStyle: 'italic' }}>Cost:  ${(() => {
-                                const spoolPrice = selectedSpoolForUsage.price ?? selectedSpoolForUsage.filament?.price;
-                                return (spoolPrice && selectedSpoolForUsage.initial_weight) ?
-                                  ((usage.weight / selectedSpoolForUsage.initial_weight) * spoolPrice).toFixed(2) :
-                                  'N/A';
-                              })()}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      ))
-                    ) : (
-                      <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
-                        No usage history found
-                      </div>
-                    )
-                  ) : (
-                    <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
-                      Loading usage history...
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
+              )}
+            </div>
           </div>
         </div>
       </div>

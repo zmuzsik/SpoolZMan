@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { api, card, input, label, btn, btnGhost } from './ui.js';
 
+const PER_PAGE_OPTIONS = [10, 25, 50, 100, 0]; // 0 = all
+
 export default function SettingsTab() {
   const [flow, setFlow] = useState('1.5');
+  const [perPage, setPerPage] = useState('25');
   const [dbUrl, setDbUrl] = useState('');
   const [defaultUrl, setDefaultUrl] = useState('');
   const [message, setMessage] = useState('');
 
   const apply = c => {
     setFlow(String(c.flowCompensationValue));
+    setPerPage(String(c.printJobsPerPage ?? 25));
     setDbUrl(c.spoolmandbUrl);
     setDefaultUrl(c.spoolmandbDefaultUrl);
   };
@@ -23,7 +27,7 @@ export default function SettingsTab() {
       // an empty URL resets to the default
       const c = await api('/api/config', {
         method: 'POST',
-        body: { flowCompensationValue: parseFloat(flow) || 0, spoolmandbUrl: dbUrl.trim() }
+        body: { flowCompensationValue: parseFloat(flow) || 0, printJobsPerPage: parseInt(perPage, 10), spoolmandbUrl: dbUrl.trim() }
       });
       apply(c);
       setMessage('Settings saved');
@@ -40,6 +44,16 @@ export default function SettingsTab() {
           <span>Default flow compensation (grams)</span>
           <input type="number" min="0" max="20" step="0.1" value={flow} onChange={e => setFlow(e.target.value)} style={input} />
           <small style={{ color: '#999' }}>Pre-filled in a filament's compensation box when its checkbox is ticked on the Usage tab. Editable per filament.</small>
+        </label>
+
+        <label style={{ ...label, marginTop: '20px' }}>
+          <span>Default print jobs per page</span>
+          <select value={perPage} onChange={e => setPerPage(e.target.value)} style={input}>
+            {[...new Set([...PER_PAGE_OPTIONS, parseInt(perPage, 10)].filter(n => Number.isInteger(n)))]
+              .sort((x, y) => (x || Infinity) - (y || Infinity))
+              .map(n => <option key={n} value={String(n)}>{n === 0 ? 'All' : n}</option>)}
+          </select>
+          <small style={{ color: '#999' }}>Print History on the Usage tab opens with this many print jobs per page. "All" shows every print job on one page. The dropdown there changes it for the current visit only.</small>
         </label>
 
         <label style={{ ...label, marginTop: '20px' }}>

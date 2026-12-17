@@ -4,7 +4,7 @@ import { api, card, input, label, btn, btnGhost, btnDanger, th, td, table } from
 
 const EMPTY = {
   name: '', vendor: '', material: '', weight: '', price: '', density: '1.24', diameter: '1.75',
-  colorMode: 'single', color_hex: '#ff9800', multi: ['#ff0000', '#0000ff'], multi_color_direction: 'coaxial', external_id: ''
+  colorMode: 'single', color_hex: '#ff9800', multi: ['#ff0000', '#0000ff'], multi_color_direction: 'coaxial', external_id: '', comment: ''
 };
 
 const toForm = f => ({
@@ -14,7 +14,8 @@ const toForm = f => ({
   color_hex: f.color_hex ? `#${f.color_hex}` : '#ff9800',
   multi: f.multi_color_hexes ? f.multi_color_hexes.split(',').map(c => `#${c.trim()}`) : ['#ff0000', '#0000ff'],
   multi_color_direction: f.multi_color_direction || 'coaxial',
-  external_id: f.external_id || ''
+  external_id: f.external_id || '',
+  comment: f.comment || ''
 });
 
 const toBody = f => ({
@@ -23,7 +24,8 @@ const toBody = f => ({
   color_hex: f.colorMode === 'single' ? f.color_hex : null,
   multi_color_hexes: f.colorMode === 'multi' ? f.multi : null,
   multi_color_direction: f.colorMode === 'multi' ? f.multi_color_direction : null,
-  external_id: f.external_id
+  external_id: f.external_id,
+  comment: f.comment
 });
 
 export default function FilamentsTab() {
@@ -173,6 +175,7 @@ export default function FilamentsTab() {
             <label style={label}>Default price<input type="number" min="0" step="any" style={input} value={form.price} onChange={e => set('price', e.target.value)} /></label>
             <label style={label}>Density (g/cm³)<input type="number" min="0" step="any" style={input} value={form.density} onChange={e => set('density', e.target.value)} /></label>
             <label style={label}>Diameter (mm)<input type="number" min="0" step="any" style={input} value={form.diameter} onChange={e => set('diameter', e.target.value)} /></label>
+            <label style={{ ...label, gridColumn: '1 / -1' }}>Comment<input style={input} placeholder="Shown on spools of this filament that have no comment of their own" value={form.comment} onChange={e => set('comment', e.target.value)} /></label>
           </div>
 
           <div style={{ marginTop: '16px' }}>
@@ -216,7 +219,7 @@ export default function FilamentsTab() {
         <thead>
           <tr style={{ backgroundColor: '#2d2d2d' }}>
             <th style={th}>Color</th><th style={th}>Name</th><th style={th}>Vendor</th><th style={th}>Material</th>
-            <th style={{ ...th, textAlign: 'right' }}>Weight (g)</th><th style={{ ...th, textAlign: 'right' }}>Price</th><th style={th}></th>
+            <th style={{ ...th, textAlign: 'right' }}>Weight (g)</th><th style={{ ...th, textAlign: 'right' }}>Price</th><th style={th}>Comment</th><th style={th}></th>
           </tr>
         </thead>
         <tbody>
@@ -228,13 +231,14 @@ export default function FilamentsTab() {
               <td style={td}>{f.material || ''}</td>
               <td style={{ ...td, textAlign: 'right' }}>{f.weight ?? ''}</td>
               <td style={{ ...td, textAlign: 'right' }}>{f.price != null ? f.price.toFixed(2) : ''}</td>
+              <td style={{ ...td, maxWidth: '260px' }}>{f.comment || ''}</td>
               <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 <button style={btnGhost} onClick={() => { setEditId(f.id); setForm(toForm(f)); window.scrollTo(0, 0); }}>Edit</button>{' '}
                 <button style={btnDanger} onClick={() => remove(f)}>Delete</button>
               </td>
             </tr>
           ))}
-          {filaments.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: '#999' }} colSpan={7}>No filaments yet</td></tr>}
+          {filaments.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: '#999' }} colSpan={8}>No filaments yet</td></tr>}
         </tbody>
       </table>
     </div>

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS filaments (
   multi_color_hexes TEXT,        -- comma separated, e.g. 'FF0000,00FF00'
   multi_color_direction TEXT,    -- 'coaxial' | 'longitudinal'
   external_id TEXT,              -- SpoolmanDB id, used to detect already-imported filaments
+  comment TEXT,                  -- shown on spools that have no comment of their own
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_filaments_external ON filaments(external_id);
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS usage (
   note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_usage_spool ON usage(spool_id);
+CREATE INDEX IF NOT EXISTS idx_usage_used_at ON usage(used_at);  -- print job listing
 
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
