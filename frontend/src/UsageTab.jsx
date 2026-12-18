@@ -120,6 +120,12 @@ function UsageTab() {
     ));
   };
 
+  const spoolLabel = (spool) => {
+    const filament = spool.filament;
+    const details = [filament?.vendor?.name, filament?.material].filter(Boolean).join(' - ');
+    return `${filament?.name || spool.id}${details ? ` (${details})` : ''}`;
+  };
+
   const handleUsage = async (e) => {
     e.preventDefault();
 
@@ -361,8 +367,7 @@ function UsageTab() {
                                 }} />
                               ) : null}
                               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {selectedSpool.filament?.name || selectedSpool.id}
-                                {selectedSpool.filament?.material ? ` (${selectedSpool.filament.material})` : ''}
+                                {spoolLabel(selectedSpool)}
                               </span>
                             </>
                           ) : (
@@ -422,8 +427,7 @@ function UsageTab() {
                                   }} />
                                 ) : null}
                                 <span>
-                                  {spool.filament?.name || spool.id}
-                                  {spool.filament?.material ? ` (${spool.filament.material})` : ''}
+                                  {spoolLabel(spool)}
                                 </span>
                               </div>
                             ))}
